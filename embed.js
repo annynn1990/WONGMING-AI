@@ -21,8 +21,8 @@
     var wmRouteParams = new URLSearchParams(location.search || '');
     var wmRouteMod = String(wmRouteParams.get('mod') || '').toLowerCase();
     var wmRouteAction = String(wmRouteParams.get('action') || '').toLowerCase();
-    var wmForumEndpoint = /\\/bbswm\\/forum\\.php$/i.test(location.pathname || '');
-    var wmLegacyPostEndpoint = /\\/bbswm\\/post\\.php$/i.test(location.pathname || '');
+    var wmForumEndpoint = /\/bbswm\/forum\.php$/i.test(location.pathname || '');
+    var wmLegacyPostEndpoint = /\/bbswm\/post\.php$/i.test(location.pathname || '');
 
     if (wmForumEndpoint &&
         /^(?:viewthread|post|reply|edit|editpost|newthread)$/.test(wmRouteMod)) {
