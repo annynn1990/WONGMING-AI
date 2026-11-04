@@ -14,6 +14,36 @@
     if (new URLSearchParams(location.search).get('wm_holiday_reader') === '1') return;
   } catch (e) {}
 
+  // 論壇主題閱讀與發帖／回帖／編輯頁一律不載入虛擬人；
+  // 只排除實際閱讀或撰寫帖子頁，版面列表、論壇首頁及其他功能頁仍照常顯示。
+  var wmHideForThreadOrPost = false;
+  try {
+    var wmRouteParams = new URLSearchParams(location.search || '');
+    var wmRouteMod = String(wmRouteParams.get('mod') || '').toLowerCase();
+    var wmRouteAction = String(wmRouteParams.get('action') || '').toLowerCase();
+    var wmForumEndpoint = /\\/bbswm\\/forum\\.php$/i.test(location.pathname || '');
+    var wmLegacyPostEndpoint = /\\/bbswm\\/post\\.php$/i.test(location.pathname || '');
+
+    if (wmForumEndpoint &&
+        /^(?:viewthread|post|reply|edit|editpost|newthread)$/.test(wmRouteMod)) {
+      wmHideForThreadOrPost = true;
+    }
+    if (wmLegacyPostEndpoint &&
+        /^(?:newthread|reply|edit|editpost|post)$/.test(wmRouteAction)) {
+      wmHideForThreadOrPost = true;
+    }
+  } catch (e) {}
+
+  if (wmHideForThreadOrPost) {
+    try {
+      var oldThreadAvatarRoot = document.getElementById('avatar-widget-root');
+      if (oldThreadAvatarRoot) oldThreadAvatarRoot.remove();
+      delete window.AvatarWidget;
+    } catch (e) {}
+    window.__WM_AVATAR_WIDGET_INSTANCE__ = false;
+    return;
+  }
+
   // 黃名天文台（fid=554）不載入虛擬人；從該版面進入的主題頁也沿用停用狀態。
   var wmHideForForum554 = false;
   try {
