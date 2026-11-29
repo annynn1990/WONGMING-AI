@@ -68,90 +68,21 @@ button{font-family:inherit;cursor:pointer}
 </div></div>
 
 <script>
-const API="https://wongming-ai.vercel.app/api/locale?shrine=1",MAX=80;
-let db=Array(MAX).fill(null),idx=null,admin=false,authStep=1;
-
+const API="https://shrine-api.annynn1990.workers.dev",MAX=80;
+let db=Array(MAX).fill(null),idx=null,admin=false,authStep=1,challenge="";
+let session=sessionStorage.getItem("wme_shrine_admin")||"";
 function setStatus(s){document.getElementById("status").textContent=s}
 function expired(d){return d&&d.ts&&(Date.now()-d.ts)>30*86400000}
-
-async function load(){
- try{
-  const r=await fetch(API+"&t="+Date.now(),{cache:"no-store"});
-  if(!r.ok)throw Error("HTTP "+r.status);
-  db=await r.json();if(!Array.isArray(db))throw Error("資料格式錯誤");
-  if(db.length<MAX)db.length=MAX;
-  setStatus("已同步");draw();
- }catch(e){setStatus("同步失敗");alert("無法讀取資料："+e.message)}
-}
-
-function draw(){
- const g=document.getElementById("grid");g.innerHTML="";let n=0;
- for(let i=0;i<MAX;i++){
-  const d=db[i],lit=!!(d&&d.name&&!expired(d));if(lit)n++;
-  const s=document.createElement("div");s.className="slot "+(lit?"lit":"empty");s.title=lit?d.name:"空位";s.onclick=()=>select(i);g.appendChild(s);
- }
- document.getElementById("lit").textContent=n;document.getElementById("empty").textContent=MAX-n
-}
-
-function select(i){
- idx=i;const d=db[i],active=d&&d.name&&!expired(d);
- if(admin){
-  document.getElementById("name").value=active?d.name:"";
-  document.getElementById("wish").value=active?(d.wish||""):"";
-  document.getElementById("editModal").style.display="flex";
- }else if(active){
-  document.getElementById("vname").textContent=d.name;document.getElementById("vwish").textContent=d.wish||"";
-  document.getElementById("inner").classList.remove("flip");document.getElementById("viewModal").style.display="flex";
- }
-}
-
-function openAuth(){
- authStep=1;
- document.getElementById("authTitle").textContent="安置驗證";
- document.getElementById("authCode").value="";
- document.getElementById("authCode").placeholder="請輸入第一組驗證碼";
- document.getElementById("authModal").style.display="flex";
- document.getElementById("authCode").focus();
-}
-
-function login(){
- const t=document.getElementById("authCode").value.trim();
- if(authStep===1){
-  if(t!=="1111")return alert("驗證碼錯誤");
-  authStep=2;
-  document.getElementById("authTitle").textContent="第二重驗證";
-  document.getElementById("authCode").value="";
-  document.getElementById("authCode").placeholder="請輸入第二組驗證碼";
-  document.getElementById("authCode").focus();
-  return;
- }
- if(t!=="9999")return alert("驗證碼錯誤");
- admin=true;authStep=1;closeModal("authModal");
- document.getElementById("adminBtn").textContent="退出管理";draw();
-}
-
-document.getElementById("adminBtn").onclick=()=>{if(admin){admin=false;document.getElementById("adminBtn").textContent="安置管理";draw()}else openAuth()}
-
-async function syncSave(){
- const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(db)});
- if(!r.ok){const x=await r.json().catch(()=>({}));throw Error(x.message||("HTTP "+r.status))}
-}
-
-async function saveLamp(){
- const n=document.getElementById("name").value.trim();if(!n)return alert("請輸入姓名");
- const old=db[idx];db[idx]={name:n,wish:document.getElementById("wish").value.trim(),ts:Date.now()};
- setStatus("同步中...");
- try{await syncSave();draw();closeModal("editModal");setStatus("已同步")}
- catch(e){db[idx]=old;draw();setStatus("同步失敗");alert("儲存失敗："+e.message)}
-}
-
-async function removeLamp(){
- if(!confirm("確定撤下這個燈位？"))return;
- const old=db[idx];db[idx]=null;setStatus("同步中...");
- try{await syncSave();draw();closeModal("editModal");setStatus("已同步")}
- catch(e){db[idx]=old;draw();setStatus("同步失敗");alert("儲存失敗："+e.message)}
-}
-
+async function api(path,options={}){const headers={"Content-Type":"application/json",...(options.headers||{})};if(session)headers.Authorization="Bearer "+session;const r=await fetch(API+path,{...options,headers,cache:"no-store"});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||("HTTP "+r.status));return data}
+async function load(){try{db=await api("/api/lamps");if(!Array.isArray(db))throw Error("資料格式錯誤");if(db.length<MAX)db.length=MAX;setStatus("已同步");draw()}catch(e){setStatus("同步失敗");console.error(e);alert("無法讀取資料："+e.message)}}
+function draw(){const g=document.getElementById("grid");g.innerHTML="";let n=0;for(let i=0;i<MAX;i++){const d=db[i],lit=!!(d&&d.name&&!expired(d));if(lit)n++;const s=document.createElement("div");s.className="slot "+(lit?"lit":"empty");s.title=lit?d.name:"空位";s.onclick=()=>select(i);g.appendChild(s)}document.getElementById("lit").textContent=n;document.getElementById("empty").textContent=MAX-n}
+function select(i){idx=i;const d=db[i],active=d&&d.name&&!expired(d);if(admin){document.getElementById("name").value=active?d.name:"";document.getElementById("wish").value=active?(d.wish||""):"";document.getElementById("editModal").style.display="flex"}else if(active){document.getElementById("vname").textContent=d.name;document.getElementById("vwish").textContent=d.wish||"";document.getElementById("inner").classList.remove("flip");document.getElementById("viewModal").style.display="flex"}}
+function openAuth(){authStep=1;challenge="";document.getElementById("authTitle").textContent="安置驗證";document.getElementById("authCode").value="";document.getElementById("authCode").placeholder="請輸入第一組驗證碼";document.getElementById("authModal").style.display="flex";document.getElementById("authCode").focus()}
+async function login(){const input=document.getElementById("authCode"),t=input.value.trim();if(!t)return alert("請輸入驗證碼");try{if(authStep===1){const r=await api("/api/auth/step1",{method:"POST",body:JSON.stringify({code:t})});challenge=r.challenge;authStep=2;document.getElementById("authTitle").textContent="第二重驗證";input.value="";input.placeholder="請輸入第二組驗證碼";input.focus();return}const r=await api("/api/auth/step2",{method:"POST",body:JSON.stringify({challenge,code:t})});session=r.token;sessionStorage.setItem("wme_shrine_admin",session);admin=true;authStep=1;challenge="";closeModal("authModal");document.getElementById("adminBtn").textContent="退出管理";draw()}catch(e){alert(e.message);if(authStep===2&&/逾時|嘗試次數/.test(e.message)){authStep=1;challenge="";input.value="";input.placeholder="請輸入第一組驗證碼"}}}
+document.getElementById("adminBtn").onclick=()=>{if(admin){admin=false;session="";sessionStorage.removeItem("wme_shrine_admin");document.getElementById("adminBtn").textContent="安置管理";draw()}else openAuth()};
+async function syncSave(){await api("/api/lamps",{method:"PUT",body:JSON.stringify(db)})}
+async function saveLamp(){const n=document.getElementById("name").value.trim();if(!n)return alert("請輸入姓名");const old=db[idx];db[idx]={name:n,wish:document.getElementById("wish").value.trim(),ts:Date.now()};setStatus("同步中...");try{await syncSave();draw();closeModal("editModal");setStatus("已同步")}catch(e){db[idx]=old;draw();setStatus("同步失敗");if(e.message.includes("授權")){admin=false;session="";sessionStorage.removeItem("wme_shrine_admin");document.getElementById("adminBtn").textContent="安置管理"}alert("儲存失敗："+e.message)}}
+async function removeLamp(){if(!confirm("確定撤下這個燈位？"))return;const old=db[idx];db[idx]=null;setStatus("同步中...");try{await syncSave();draw();closeModal("editModal");setStatus("已同步")}catch(e){db[idx]=old;draw();setStatus("同步失敗");alert("儲存失敗："+e.message)}}
 function closeModal(id){document.getElementById(id).style.display="none"}
 load();
 </script>
