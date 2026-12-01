@@ -84,6 +84,16 @@ async function syncSave(){await api("/api/lamps",{method:"PUT",body:JSON.stringi
 async function saveLamp(){const n=document.getElementById("name").value.trim();if(!n)return alert("請輸入姓名");const old=db[idx];db[idx]={name:n,wish:document.getElementById("wish").value.trim(),ts:Date.now()};setStatus("同步中...");try{await syncSave();draw();closeModal("editModal");setStatus("已同步")}catch(e){db[idx]=old;draw();setStatus("同步失敗");if(e.message.includes("授權")){admin=false;session="";sessionStorage.removeItem("wme_shrine_admin");document.getElementById("adminBtn").textContent="安置管理"}alert("儲存失敗："+e.message)}}
 async function removeLamp(){if(!confirm("確定撤下這個燈位？"))return;const old=db[idx];db[idx]=null;setStatus("同步中...");try{await syncSave();draw();closeModal("editModal");setStatus("已同步")}catch(e){db[idx]=old;draw();setStatus("同步失敗");alert("儲存失敗："+e.message)}}
 function closeModal(id){document.getElementById(id).style.display="none"}
+function reportFrameHeight(){
+ if(window.parent===window)return;
+ const d=document.documentElement,b=document.body;
+ const height=Math.max(d.scrollHeight,d.offsetHeight,b.scrollHeight,b.offsetHeight);
+ window.parent.postMessage({type:"wme-shrine-height",height:height+24},"*");
+}
+window.addEventListener("load",reportFrameHeight);
+window.addEventListener("resize",reportFrameHeight);
+if("ResizeObserver" in window)new ResizeObserver(reportFrameHeight).observe(document.documentElement);
+if("MutationObserver" in window)new MutationObserver(reportFrameHeight).observe(document.body,{childList:true,subtree:true,attributes:true,characterData:true});
 load();
 </script>
 </body></html>
