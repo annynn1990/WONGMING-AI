@@ -1,7 +1,7 @@
-const ROUNDS=250000;
+const ROUNDS=100000;
 const AUTH_CODES=[
-  {salt:"Lt+a9Rqc3f7lZ0mrycON4g==",digest:"yJUGM5ardCy0waawwxOo/KZ5nNiGnmwJsbrM/GQuEFU="},
-  {salt:"33fYSsbfJ0EBkAF5lZiXDQ==",digest:"+fH1BqR64sMo0rSJ7THE3Y2OsNdH8r18LoW5yRLY+GU="}
+  {salt:"Lt+a9Rqc3f7lZ0mrycON4g==",digest:"LTCOSuBu0Kcv5aCWgdfGZlWPKzr/p9QH9Z8qOlKHqok="},
+  {salt:"33fYSsbfJ0EBkAF5lZiXDQ==",digest:"ZeqYaQ9hEC4rdIapli+TejWlKisvJeWx0bKkgB3N8ks="}
 ];
 async function verifyCode(input,index){
   if(typeof input!=="string"||input.length!==4)return false;
