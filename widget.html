@@ -111,10 +111,12 @@
 <body>
   <div id="stage">
     <div id="bubble"></div>
-    <div id="suggestions"></div>
-    <section id="chat-panel" aria-label="虛擬人對話視窗" aria-live="polite">
+    <div id="suggestions" style="display:none"></div>
+    <section id="chat-panel" class="open" aria-label="虛擬人對話視窗" aria-live="polite">
       <div id="chat-head"><span>對話紀錄</span><button id="btn-clear-chat" type="button" aria-label="清除對話紀錄">清除</button></div>
-      <div id="chat-messages"></div>
+      <div id="chat-messages">
+        <div class="chat-message assistant"><div class="chat-meta">黃名帝國虛擬導覽員</div><div class="chat-text">你好，我是黃名帝國虛擬導覽員。你可以直接輸入問題，或按下「說話」與我交談。需要放慢或加快朗讀速度，也可以在這裡調整。</div></div>
+      </div>
       <div id="chat-settings"><label for="tts-rate">語速</label><select id="tts-rate" aria-label="語音播放速度"><option value="0.8">0.8×</option><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.1">1.1×</option><option value="1.2">1.2×</option><option value="1.4">1.4×</option></select></div>
     </section>
     <div id="control-bar">
