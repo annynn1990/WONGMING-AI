@@ -26,15 +26,8 @@
   #type-input {
     flex:1; min-width:0; appearance:none; border:none; outline:none;
     background:rgba(255,255,255,.92); color:var(--ink); border-radius:12px;
-    height:36px; padding:0 43px 0 12px; font:500 13.5px "Noto Sans TC", system-ui, sans-serif;
+    height:36px; padding:0 12px; font:500 13.5px "Noto Sans TC", system-ui, sans-serif;
   }
-  /* ☰ stays inside the input row as an overlay, so it does not add width to the original dock. */
-  #btn-history {
-    position:absolute; right:48px; top:9px; z-index:3;
-    width:28px; min-width:28px; height:28px; padding:0; border-radius:8px;
-    color:var(--brand); background:transparent; font-size:16px;
-  }
-  #btn-history:hover { background:rgba(91,84,232,.10); }
   #type-input::placeholder { color:#888da0; }
   #type-input:focus { background:#fff; box-shadow:0 0 0 2px rgba(91,84,232,.5); }
   .ctrl {
@@ -92,9 +85,6 @@
   .chat-text { white-space:pre-wrap; overflow-wrap:anywhere; padding:8px 10px; border-radius:12px; background:#fff; color:#242238; box-shadow:0 2px 8px rgba(28,29,55,.08); }
   .chat-message.user .chat-text { background:#625be8; color:#fff; border-bottom-right-radius:4px; }
   .chat-message.assistant .chat-text { border-bottom-left-radius:4px; }
-  #chat-settings { display:flex; justify-content:flex-end; align-items:center; gap:7px; border-top:1px solid #e7e7f1; padding-top:6px; font-size:11px; color:#55566c; }
-  #tts-rate { height:27px; min-width:76px; color:#3d3d55; background:#eeeeF8; border:1px solid #e0e0ef; border-radius:8px; padding:0 7px; font:600 11px "Noto Sans TC",system-ui,sans-serif; }
-  #tts-rate option { color:#222033; background:#fff; }
 
   /* ===== 範例提示清單 ===== */
   #suggestions {
@@ -136,12 +126,10 @@
       <div id="chat-messages" role="log" aria-live="polite">
         <div class="chat-empty">目前還沒有對話紀錄。開始聊天後，內容會顯示在這裡。</div>
       </div>
-      <div id="chat-settings"><label for="tts-rate">語速</label><select id="tts-rate" aria-label="語音播放速度"><option value="0.8">0.8×</option><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.1">1.1×</option><option value="1.2">1.2×</option><option value="1.4">1.4×</option></select></div>
     </section>
     <div id="control-bar">
       <div class="dock-row">
         <input id="type-input" type="text" maxlength="200" placeholder="打字問我也可以…" aria-label="輸入文字問題" />
-        <button class="ctrl" id="btn-history" type="button" aria-label="開啟聊天紀錄" aria-expanded="false" title="開啟聊天紀錄"><span aria-hidden="true">☰</span></button>
         <button class="ctrl primary" id="btn-send" aria-label="送出文字問題"><span aria-hidden="true">➤</span></button>
       </div>
       <div class="dock-row" role="toolbar" aria-label="虛擬人控制列">
@@ -149,6 +137,7 @@
       <button class="ctrl" id="btn-engine" aria-label="切換 2D / 3D 角色" style="display:none">2D／3D</button>
       <button class="ctrl" id="btn-llm" aria-label="翻譯目前頁面" title="翻譯目前頁面"><span aria-hidden="true">🌐</span></button>
       <button class="ctrl" id="btn-mute"  aria-label="靜音" aria-pressed="false"><span aria-hidden="true">🔊</span></button>
+      <button class="ctrl" id="btn-history" aria-label="開啟聊天紀錄" aria-expanded="false" title="開啟聊天紀錄"><span aria-hidden="true">☰</span></button>
       <button class="ctrl" id="btn-close" aria-label="收起助理"><span aria-hidden="true">✕</span></button>
       </div>
     </div>
@@ -1465,12 +1454,6 @@
     mb.setAttribute('aria-pressed', String(ttsMuted));
     if (ttsMuted) stopSpeaking(); // 立刻停掉正在播的（神經語音 + 瀏覽器語音）
     showBubble(ttsMuted ? '已靜音' : '已開啟語音');
-  };
-  const rateSelect = document.getElementById('tts-rate');
-  if (rateSelect) rateSelect.onchange = () => {
-    const nextRate = Number(rateSelect.value);
-    ttsRate = Number.isFinite(nextRate) ? Math.max(0.7, Math.min(1.5, nextRate)) : 1.0;
-    showBubble('語速已調整為 ' + ttsRate.toFixed(1) + '×');
   };
   const clearChatButton = document.getElementById('btn-clear-chat');
   if (clearChatButton) clearChatButton.onclick = clearChatMessages;
