@@ -142,7 +142,7 @@
     try { widgetUrl = new URL(widgetOverride, base || 'https://annynn1990.github.io/WONGMING-AI/').toString(); } catch (e) {}
   }
   if (!widgetUrl) {
-    widgetUrl = (base || 'https://annynn1990.github.io/WONGMING-AI/') + 'widget.html?v=20261217chat10';
+    widgetUrl = (base || 'https://annynn1990.github.io/WONGMING-AI/') + 'widget.html?v=20261217chat11';
   }
   // 預設先收合；只在同一分頁已開啟，或嵌入端明確設定 data-open="true" 時自動載入。
   // 用 sessionStorage 保留同一分頁的操作狀態，不再沿用舊的跨工作階段 localStorage 開啟值。
