@@ -299,8 +299,6 @@
   if (!isEmbedded && !devBypass) {
     document.getElementById('stage').style.display = 'none';
     document.getElementById('direct-warn').style.display = 'flex';
-  } else {
-    initEngines();
   }
 
   // ===== 跟父頁溝通 =====
@@ -1589,11 +1587,8 @@
           continue;
         }
         console.error(err);
-        const warn = document.getElementById('direct-warn');
-        if (warn) {
-          warn.textContent = '2D 啟動失敗，正在等待重新載入；請稍候再試。';
-          warn.style.display = 'flex';
-        }
+        // 模型失敗時不可用全螢幕警告層遮住整個 stage；聊天控制列與快捷選項仍須可用。
+        showBubble('人物模型暫時無法載入，但你仍可使用下方選項與文字聊天。請稍後重新整理再試。');
         postToParent('error', { message: err && err.message || String(err) });
         return null;
       }
@@ -1771,6 +1766,17 @@
     }
     if (ok) setTimeout(() => showBubble('已接上本機 AI 大腦（' + window.OLLAMA.model + '）🧠 問我問題吧！'), 1300);
   })();
+
+  // 所有模組狀態、事件處理器與快捷選項都初始化完成後才啟動人物引擎。
+  // 避免引擎在 var 狀態初始化前啟動，並確保人物載入失敗不會阻止介面出現。
+  if (isEmbedded || devBypass) {
+    requestAnimationFrame(function () {
+      initEngines().catch(function (error) {
+        console.error('[Wongming Avatar] engine initialization failed:', error);
+        showBubble('人物模型啟動失敗，但聊天與快捷選項仍可使用。');
+      });
+    });
+  }
   </script>
 </body>
 </html>
