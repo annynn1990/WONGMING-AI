@@ -1,6 +1,6 @@
 // Server-side Gemini chat proxy for Wongming AI.
 // Required Vercel environment variable: GEMINI_API_KEY.
-// Optional: GEMINI_MODEL (default: gemini-4-hydrogen), CHAT_ALLOWED_HOSTS.
+// Optional: GEMINI_MODEL (default: gemini-3.8-flash), CHAT_ALLOWED_HOSTS.
 const RATE_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT = 24;
 const requestHits = new Map();
@@ -109,7 +109,7 @@ export default async function handler(req, res) {
         'Api-Revision': '2026-05-20'
       },
       body: JSON.stringify({
-        model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
+        model: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
         system_instruction: systemInstruction,
         input: conversation,
         store: false,
@@ -128,7 +128,7 @@ export default async function handler(req, res) {
       res.status(502).json({ error: 'Gemini returned no readable text.' });
       return;
     }
-    res.status(200).json({ text: answer, model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen' });
+    res.status(200).json({ text: answer, model: process.env.GEMINI_MODEL || 'gemini-3.8-flash' });
   } catch (error) {
     console.error('[Wongming Gemini] request failed:', error && error.message || error);
     res.status(500).json({ error: 'Gemini request failed. Please try again.' });
