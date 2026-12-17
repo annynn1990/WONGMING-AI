@@ -59,6 +59,30 @@
     background:var(--surface); transform:rotate(45deg); }
   #bubble.show { opacity:1; transform:none; }
 
+  /* ===== 持續式對話視窗 ===== */
+  #chat-panel {
+    display:none; position:absolute; left:10px; right:10px; bottom:102px; z-index:5;
+    max-height:min(44vh, 228px); flex-direction:column; gap:7px; padding:9px 10px 8px;
+    color:#fff; background:rgba(23,25,43,.78); border:1px solid rgba(255,255,255,.18);
+    border-radius:16px; backdrop-filter:blur(13px) saturate(1.25);
+    -webkit-backdrop-filter:blur(13px) saturate(1.25);
+    box-shadow:0 10px 28px rgba(0,0,0,.25); pointer-events:auto;
+  }
+  #chat-panel.open { display:flex; }
+  #chat-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-weight:700; }
+  #chat-head button { appearance:none; border:0; color:rgba(255,255,255,.75); background:transparent; cursor:pointer; font:inherit; padding:3px 5px; }
+  #chat-messages { display:flex; flex-direction:column; gap:7px; overflow-y:auto; min-height:0; max-height:165px; padding:2px 2px 4px; overscroll-behavior:contain; }
+  .chat-message { display:flex; flex-direction:column; gap:3px; max-width:91%; font-size:12px; line-height:1.5; }
+  .chat-message.user { align-self:flex-end; align-items:flex-end; }
+  .chat-message.assistant { align-self:flex-start; align-items:flex-start; }
+  .chat-meta { font-size:10px; color:rgba(255,255,255,.7); padding:0 4px; }
+  .chat-text { white-space:pre-wrap; overflow-wrap:anywhere; padding:7px 9px; border-radius:12px; }
+  .chat-message.user .chat-text { background:#625be8; color:#fff; border-bottom-right-radius:4px; }
+  .chat-message.assistant .chat-text { background:rgba(255,255,255,.96); color:#242238; border-bottom-left-radius:4px; }
+  #chat-settings { display:flex; justify-content:flex-end; align-items:center; gap:7px; border-top:1px solid rgba(255,255,255,.16); padding-top:6px; font-size:11px; color:rgba(255,255,255,.82); }
+  #tts-rate { height:27px; min-width:76px; color:#fff; background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.25); border-radius:8px; padding:0 7px; font:600 11px "Noto Sans TC",system-ui,sans-serif; }
+  #tts-rate option { color:#222033; background:#fff; }
+
   /* ===== 範例提示清單 ===== */
   #suggestions {
     position:absolute; left:10px; right:10px; bottom:104px;
@@ -88,6 +112,11 @@
   <div id="stage">
     <div id="bubble"></div>
     <div id="suggestions"></div>
+    <section id="chat-panel" aria-label="虛擬人對話視窗" aria-live="polite">
+      <div id="chat-head"><span>對話紀錄</span><button id="btn-clear-chat" type="button" aria-label="清除對話紀錄">清除</button></div>
+      <div id="chat-messages"></div>
+      <div id="chat-settings"><label for="tts-rate">語速</label><select id="tts-rate" aria-label="語音播放速度"><option value="0.8">0.8×</option><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.1">1.1×</option><option value="1.2">1.2×</option><option value="1.4">1.4×</option></select></div>
+    </section>
     <div id="control-bar">
       <div class="dock-row">
         <input id="type-input" type="text" maxlength="200" placeholder="打字問我也可以…" aria-label="輸入文字問題" />
@@ -98,7 +127,6 @@
       <button class="ctrl" id="btn-engine" aria-label="切換 2D / 3D 角色" style="display:none">2D／3D</button>
       <button class="ctrl" id="btn-llm" aria-label="翻譯目前頁面" title="翻譯目前頁面"><span aria-hidden="true">🌐</span></button>
       <button class="ctrl" id="btn-mute"  aria-label="靜音" aria-pressed="false"><span aria-hidden="true">🔊</span></button>
-      <button class="ctrl" id="btn-speed" aria-label="調整語速">1.0×</button>
       <button class="ctrl" id="btn-close" aria-label="收起助理"><span aria-hidden="true">✕</span></button>
       </div>
     </div>
@@ -200,6 +228,7 @@
   let hostContext = { url: '', title: '', path: '', area: '', fid: '', greeting: '' };
   let hostPageText = '';
   let conversationHistory = [];
+  let lastAnswerSource = '';
   let lastGreetedArea = '';
   try { lastGreetedArea = sessionStorage.getItem('wm_last_greeted_area') || ''; } catch (e) {}
   let lastIntent = null;
@@ -222,9 +251,11 @@
   }
   function buildLLMMessages(q) {
     const ctx = topK(q, 4).map(e => 'Q：' + e.q + '\nA：' + e.a).join('\n---\n');
+    const recent = conversationHistory.slice(-6);
+    if (recent.length && recent[recent.length - 1].role === 'user' && recent[recent.length - 1].content === q) recent.pop();
     return [
       { role: 'system', content: '你是「黃名帝國虛擬導覽員」，目前嵌在黃名論壇中。你的工作是介紹網站、理解自然語言、協助操作論壇、解釋目前頁面。請使用繁體中文，自然、直接、像真人導覽員一樣回答，不辱罵、不威脅、不虛構官方資訊。先理解使用者真正意圖，再回答；「這裡、這頁、那個、剛才、下一個」要結合目前頁面與對話上下文理解。要帶路時直接說明目的地，不要把操作指令當成一般問答。若涉及帝國世界觀，視為網站提供的設定/資料。沒有足夠資料就誠實說不知道。\n\n【目前頁面】\n' + JSON.stringify(hostContext) + '\n\n【目前頁面可讀文字】\n' + (hostPageText || '（尚未取得）') + '\n\n【參考資料】\n' + (ctx || '（無）') },
-      ...conversationHistory.slice(-6),
+      ...recent,
       { role: 'user', content: q }
     ];
   }
@@ -306,6 +337,35 @@
     }
     // 不接受遠端啟動麥克風；麥克風只由使用者點擊觸發。
   });
+
+  function addChatMessage(role, content, source) {
+    const panel = document.getElementById('chat-panel');
+    const list = document.getElementById('chat-messages');
+    if (!panel || !list || !content) return;
+    panel.classList.add('open');
+    const suggestions = document.getElementById('suggestions');
+    if (suggestions) suggestions.style.display = 'none';
+    const row = document.createElement('div');
+    row.className = 'chat-message ' + (role === 'user' ? 'user' : 'assistant');
+    const meta = document.createElement('div');
+    meta.className = 'chat-meta';
+    meta.textContent = role === 'user' ? '您' : ('虛擬導覽員' + (source ? ' · ' + source : ''));
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-text';
+    bubble.textContent = String(content);
+    row.appendChild(meta);
+    row.appendChild(bubble);
+    list.appendChild(row);
+    while (list.children.length > 28) list.removeChild(list.firstChild);
+    list.scrollTop = list.scrollHeight;
+  }
+
+  function clearChatMessages() {
+    const list = document.getElementById('chat-messages');
+    if (list) list.textContent = '';
+    conversationHistory = [];
+    lastAnswerSource = '';
+  }
 
   function showBubble(text) {
     const b = document.getElementById('bubble');
@@ -437,6 +497,7 @@
 
     const src = audioCtx.createBufferSource();
     src.buffer = audioBuf;
+    try { src.playbackRate.value = Math.max(0.7, Math.min(1.5, Number(ttsRate) || 1)); } catch (e) {}
 
     const analyser = audioCtx.createAnalyser();
     analyser.fftSize = 256;
@@ -557,31 +618,77 @@
   function brain(qRaw) {
     const q = (qRaw || '').trim();
     if (!q) return '我好像沒聽清楚，可以再說一次嗎？';
-    let best = null, bestScore = 0;
-    for (const e of (window.KB || [])) { const s = scoreEntry(q, e); if (s > bestScore) { bestScore = s; best = e; } }
-    if (best && bestScore >= 0.16) return best.a;
-    return '你問的是「' + q + '」對吧？這個我目前沒辦法回答喔！';
+    return '目前知識庫沒有找到足夠可靠的答案，雲端 AI 也暫時無法連線。請稍後再試，或提供更多關鍵字。';
   }
-  // 有啟用 WebLLM 時，用「檢索到的資料 + LLM」生成更自然的回答；否則退回檢索式
+
+  // 第一順位：本地知識庫。只有明確命中、可信度足夠時才直接回答。
+  function findKnowledgeAnswer(qRaw) {
+    const q = (qRaw || '').trim();
+    if (!q) return null;
+    let best = null, bestScore = 0;
+    for (const e of (window.KB || [])) {
+      const s = scoreEntry(q, e);
+      if (s > bestScore) { bestScore = s; best = e; }
+    }
+    if (!best || bestScore < 0.28 || !best.a) return null;
+    // 避免把「同一主題的其他細節問題」誤當成資料庫已經回答。
+    const asksSpecificDetail = /(幾歲|年齡|生日|出生|哪一年|何時|日期|多少|幾個|幾位|名單|列表|原因|為何|怎麼|如何|是否|有沒有|有無|在哪|哪裡)/.test(q);
+    const answerTopic = String(best.q || '');
+    const questionHasTopicMatch = similarity(q, answerTopic) >= 0.30;
+    if (asksSpecificDetail && !questionHasTopicMatch) return null;
+    return { entry: best, score: bestScore, text: String(best.a) };
+  }
+
+  // 第二順位：Gemini API。API Key 只存在伺服器環境變數，不會傳到瀏覽器。
+  async function askCloudAI(q) {
+    const response = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      body: JSON.stringify({ messages: buildLLMMessages(q) })
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error((payload && payload.error) || ('API http ' + response.status));
+    const text = String(payload && payload.text || '').trim();
+    if (!text) throw new Error('Gemini 回傳空白內容');
+    return text;
+  }
+
+  // 回答順序：知識庫 → Gemini → 本機 Ollama / WebLLM 備援。
   async function answer(q) {
     q = (q || '').trim();
     if (!q) return '我好像沒聽清楚，可以再說一次嗎？';
-    // 1) 本機 Ollama 大腦（最聰明，優先）
+
+    const knowledgeHit = findKnowledgeAnswer(q);
+    if (knowledgeHit) {
+      lastAnswerSource = '知識庫';
+      return knowledgeHit.text;
+    }
+
+    try {
+      lastAnswerSource = 'Gemini AI';
+      showBubble('資料庫沒有找到可靠答案，正在請 AI 協助…');
+      if (gesture3D) gesture3D('thinking');
+      return await askCloudAI(q);
+    } catch (cloudError) {
+      console.warn('[Wongming AI] Gemini API failed; trying local fallback:', cloudError);
+    }
+
     if (window.OLLAMA && window.OLLAMA.enabled && window.OLLAMA.ready) {
       try {
-        showBubble('讓我想想…'); if (gesture3D) gesture3D('thinking');
+        lastAnswerSource = '本機 Ollama 備援';
         const out = await window.OLLAMA.chat(buildLLMMessages(q));
         if (out && out.trim()) return out.trim();
       } catch (e) { console.warn('Ollama error', e); window.OLLAMA.ready = false; }
     }
-    // 2) 瀏覽器內 WebLLM（與 Ollama 共用 buildLLMMessages，prompt 只有一份）
     if (window.LLM && window.LLM.state === 'ready') {
       try {
-        showBubble('讓我想想…'); if (gesture3D) gesture3D('thinking');
+        lastAnswerSource = '本機 WebLLM 備援';
         const out = await window.LLM.chat(buildLLMMessages(q));
         if (out && out.trim()) return out.trim();
-      } catch (e) { console.warn('LLM error', e); }
+      } catch (e) { console.warn('WebLLM error', e); }
     }
+    lastAnswerSource = '系統提示';
     return brain(q);
   }
 
@@ -853,14 +960,23 @@
     return true;
   }
 
-    function handleUser(text) {
-    if (text) showBubble('你：' + text);
+  function handleUser(text) {
+    text = String(text || '').trim();
+    if (!text) return;
+    addChatMessage('user', text);
+    showBubble('你：' + text);
     if (tryHostCommand(text)) { pushConversation('user', text); return; }
     Promise.resolve().then(async () => {
       pushConversation('user', text);
       const out = await answer(text);
       pushConversation('assistant', out);
+      addChatMessage('assistant', out, lastAnswerSource);
       speak(out);
+    }).catch((error) => {
+      console.warn('[Wongming Avatar] chat failed:', error);
+      const message = '剛才的回答發生問題，請再試一次。';
+      addChatMessage('assistant', message, '系統提示');
+      speak(message);
     });
   }
 
@@ -1299,12 +1415,14 @@
     if (ttsMuted) stopSpeaking(); // 立刻停掉正在播的（神經語音 + 瀏覽器語音）
     showBubble(ttsMuted ? '已靜音' : '已開啟語音');
   };
-  document.getElementById('btn-speed').onclick = () => {
-    const steps = [0.9, 1.0, 1.2, 1.4];
-    ttsRate = steps[(steps.indexOf(ttsRate) + 1) % steps.length] || 1.0;
-    document.getElementById('btn-speed').textContent = ttsRate.toFixed(1) + '×';
-    showBubble('語速：' + ttsRate.toFixed(1) + '×');
+  const rateSelect = document.getElementById('tts-rate');
+  if (rateSelect) rateSelect.onchange = () => {
+    const nextRate = Number(rateSelect.value);
+    ttsRate = Number.isFinite(nextRate) ? Math.max(0.7, Math.min(1.5, nextRate)) : 1.0;
+    showBubble('語速已調整為 ' + ttsRate.toFixed(1) + '×');
   };
+  const clearChatButton = document.getElementById('btn-clear-chat');
+  if (clearChatButton) clearChatButton.onclick = clearChatMessages;
   document.getElementById('btn-llm').onclick = () => {
     if (window.WM_I18N && typeof window.WM_I18N.openMenu === 'function') {
       window.WM_I18N.openMenu();
