@@ -37,7 +37,7 @@ function localizeChat(){
 }
 function localizeSuggestions(){
  var box=document.getElementById('suggestions');var u=ui();
- if(box){var label=box.querySelector('.sg-label:not(.tour-label):not([data-language-label])');if(label)label.textContent=u.label;var buttons=box.querySelectorAll('.sugg:not(.tour-sugg):not(.language-sugg)');var values=[u.question,u.tour,u.voice,u.mic,u.what];for(var i=0;i<values.length&&i<buttons.length;i++)buttons[i].textContent=values[i];}
+ if(box){var label=box.querySelector('.sg-label:not(.tour-label):not([data-language-label])');if(label)label.textContent=u.label;var values={question:u.question,tour:u.tour,voice:u.voice,mic:u.mic,what:u.what};Object.keys(values).forEach(function(key){var button=box.querySelector('.sugg[data-action="'+key+'"]');if(button)button.textContent=values[key];});}
  localizeChat();
  if(typeof window.refreshGuideLanguage==='function')window.refreshGuideLanguage();
 }
