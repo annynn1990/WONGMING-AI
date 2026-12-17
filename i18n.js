@@ -12,7 +12,7 @@ var UI={
 var PARENT_ORIGIN='*';try{PARENT_ORIGIN=new URL(document.referrer).origin||'*';}catch(e){}
 var state={language:'zh-Hant',country:'',ready:false,languageMenuOpen:false,savedSuggestions:''};
 function mapCountry(country){country=String(country||'').toUpperCase();if(country==='TW'||country==='HK'||country==='MO')return'zh-Hant';if(country==='CN'||country==='SG')return'zh-Hans';if(country==='JP')return'ja';if(country==='KR')return'ko';if(country)return'en';return'';}
-async function detect(){var l=(navigator.language||'').toLowerCase();state.language=l.indexOf('zh-tw')===0||l.indexOf('zh-hk')===0||l.indexOf('zh-mo')===0||l.indexOf('zh-hant')===0?'zh-Hant':l.indexOf('zh')===0?'zh-Hans':l.indexOf('ja')===0?'ja':l.indexOf('ko')===0?'ko':'en';}
+async function detect(){try{var saved=sessionStorage.getItem('wm_guide_language')||'';if(LANG[saved]){state.language=saved;return;}}catch(e){}var l=(navigator.language||'').toLowerCase();state.language=l.indexOf('zh-tw')===0||l.indexOf('zh-hk')===0||l.indexOf('zh-mo')===0||l.indexOf('zh-hant')===0?'zh-Hant':l.indexOf('zh')===0?'zh-Hans':l.indexOf('ja')===0?'ja':l.indexOf('ko')===0?'ko':'en';}
 var TRANSLATE_ENDPOINT='https://wongming-ai.vercel.app/api/translate';
 var translationCache=new Map();
 var TRANSLATION_UNAVAILABLE={
@@ -111,7 +111,7 @@ window.WM_I18N={
  localizeChat:localizeChat,
  ready:function(){return state.promise;},
  localize:translate,
- setLanguage:function(lang){if(LANG[lang]){state.language=lang;state.ready=true;localizeSuggestions();try{window.dispatchEvent(new CustomEvent('wm-language-changed',{detail:{language:lang}}));}catch(e){}}},
+ setLanguage:function(lang){if(LANG[lang]){state.language=lang;state.ready=true;try{sessionStorage.setItem('wm_guide_language',lang);}catch(e){}localizeSuggestions();try{window.dispatchEvent(new CustomEvent('wm-language-changed',{detail:{language:lang}}));}catch(e){}}},
  localizeMany:translateMany,
  openMenu:function(){
   var box=document.getElementById('suggestions');if(!box)return;
@@ -120,10 +120,10 @@ window.WM_I18N={
   var title=document.createElement('div');title.className='sg-label';title.setAttribute('data-language-label','1');title.textContent=ui().translate;box.appendChild(title);
   [['English','en'],['日本語','ja'],['한국어','ko'],['简体中文','zh-Hans'],['繁體中文','zh-Hant']].forEach(function(x){
    var b=document.createElement('button');b.type='button';b.className='sugg language-sugg';b.textContent=(x[1]===state.language?'✓ ':'')+x[0];
-   b.onclick=function(){window.WM_I18N.setLanguage(x[1]);try{window.parent.postMessage({ns:'avatar-widget',type:'action',action:{action:'translate',target:x[1]}},PARENT_ORIGIN);}catch(e){}restoreSuggestions(box);if(typeof window.showBubble==='function')window.showBubble('Language: '+x[0]);};
+   b.addEventListener('click',function(event){event.preventDefault();event.stopPropagation();window.WM_I18N.setLanguage(x[1]);try{window.parent.postMessage({ns:'avatar-widget',type:'action',action:{action:'translate',target:x[1]}},PARENT_ORIGIN);}catch(e){}restoreSuggestions(box);if(typeof window.showBubble==='function'){var notices={'zh-Hant':'已切換為繁體中文。','zh-Hans':'已切換為簡體中文。','en':'Language changed to English.','ja':'表示言語を日本語に変更しました。','ko':'표시 언어를 한국어로 변경했습니다。'};window.showBubble(notices[x[1]]||x[0]);}},{once:true});
    box.appendChild(b);
   });
  }
 };
-state.promise.then(function(){state.ready=true;var b=document.getElementById('btn-llm');if(b){b.textContent='🌐';b.setAttribute('aria-label',ui().selectLanguage);b.title=ui().selectLanguage;b.onclick=window.WM_I18N.openMenu;}localizeSuggestions();try{window.parent.postMessage({ns:'avatar-widget',type:'visitor-locale',language:state.language,country:state.country},PARENT_ORIGIN);}catch(e){}});
+state.promise.then(function(){state.ready=true;var b=document.getElementById('btn-llm');if(b){b.textContent='🌐';b.setAttribute('aria-label',ui().selectLanguage);b.title=ui().selectLanguage;if(!b.dataset.wmLanguageBound){b.dataset.wmLanguageBound='1';b.addEventListener('click',function(event){event.preventDefault();window.WM_I18N.openMenu();});}}localizeSuggestions();try{window.parent.postMessage({ns:'avatar-widget',type:'visitor-locale',language:state.language,country:state.country},PARENT_ORIGIN);}catch(e){}});
 })();
