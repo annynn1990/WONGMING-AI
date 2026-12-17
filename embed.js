@@ -142,7 +142,7 @@
     try { widgetUrl = new URL(widgetOverride, base || 'https://annynn1990.github.io/WONGMING-AI/').toString(); } catch (e) {}
   }
   if (!widgetUrl) {
-    widgetUrl = (base || 'https://annynn1990.github.io/WONGMING-AI/') + 'widget.html?v=20261217chat4';
+    widgetUrl = (base || 'https://annynn1990.github.io/WONGMING-AI/') + 'widget.html?v=20261217chat5';
   }
   // 預設先收合；只在同一分頁已開啟，或嵌入端明確設定 data-open="true" 時自動載入。
   // 用 sessionStorage 保留同一分頁的操作狀態，不再沿用舊的跨工作階段 localStorage 開啟值。
@@ -256,6 +256,7 @@
     iframe.src = iframeSrc;
   }
   function setOpen(open) {
+    var wasOpen = widgetOpen;
     widgetOpen = !!open;
     try { sessionStorage.setItem('wm_ai_open_session', open ? '1' : '0'); } catch (e) {}
     if (open) {
@@ -271,6 +272,9 @@
         } catch (e) {}
       }, 60);
     } else {
+      if (wasOpen && iframeLoaded && iframe.contentWindow) {
+        try { iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'avatar-end-session' }, widgetOrigin); } catch (e) {}
+      }
       root.style.width = '60px';
       root.style.height = '60px';
       iframe.style.display = 'none';
