@@ -18,7 +18,6 @@
   /* ===== 底部控制 dock（毛玻璃）===== */
   #control-bar {
     position:absolute; left:50%; bottom:10px; transform:translateX(-50%);
-    width:calc(100% - 20px); max-width:340px; box-sizing:border-box;
     display:flex; flex-direction:column; gap:5px; padding:6px; border-radius:18px;
     background:var(--dock); backdrop-filter:blur(10px) saturate(1.3); -webkit-backdrop-filter:blur(10px) saturate(1.3);
     box-shadow:0 8px 24px rgba(0,0,0,.22), inset 0 0 0 1px rgba(255,255,255,.12);
@@ -63,7 +62,7 @@
   /* ===== 持續式對話視窗 ===== */
   #chat-panel {
     display:none; position:absolute; left:50%; right:auto; bottom:102px; transform:translateX(-50%);
-    width:calc(100% - 20px); max-width:340px; box-sizing:border-box; z-index:5;
+    width:auto; max-width:calc(100% - 20px); box-sizing:border-box; z-index:5;
     max-height:min(44vh, 228px); flex-direction:column; gap:7px; padding:9px 10px 8px;
     color:#fff; background:rgba(23,25,43,.78); border:1px solid rgba(255,255,255,.18);
     border-radius:16px; backdrop-filter:blur(13px) saturate(1.25);
@@ -1430,7 +1429,23 @@
   };
   const clearChatButton = document.getElementById('btn-clear-chat');
   if (clearChatButton) clearChatButton.onclick = clearChatMessages;
+
+  // 對話框永遠跟隨下方快捷列的實際寬度；快捷列自身維持原本自然寬度。
+  const controlBar = document.getElementById('control-bar');
   const chatPanel = document.getElementById('chat-panel');
+  function syncChatPanelWidth() {
+    if (!controlBar || !chatPanel) return;
+    const dockWidth = controlBar.getBoundingClientRect().width;
+    if (dockWidth > 0) chatPanel.style.width = Math.round(dockWidth) + 'px';
+  }
+  window.addEventListener('resize', syncChatPanelWidth, { passive: true });
+  if (typeof ResizeObserver !== 'undefined' && controlBar) {
+    const chatWidthObserver = new ResizeObserver(syncChatPanelWidth);
+    chatWidthObserver.observe(controlBar);
+  }
+  requestAnimationFrame(syncChatPanelWidth);
+
+
   const chatToggleButton = document.getElementById('btn-history');
   if (chatToggleButton && chatPanel) {
     chatToggleButton.onclick = () => {
