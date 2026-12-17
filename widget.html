@@ -1584,27 +1584,82 @@
   // ===== 控制列 =====
   document.getElementById('btn-close').onclick = () => postToParent('close');
 
-  // 範例提示清單：一進站就告訴使用者「可以說什麼」，點任一項＝直接問（語音/打字都不用先猜）
+  // 範例提示清單：點擊行為使用固定 action key，語言切換只改顯示文字，不會改變功能。
+  // 快捷按鈕以固定 action key 辨識，不使用畫面上已翻譯的文字判斷功能。
+  const QUICK_PROMPTS = {
+    'zh-Hant': {
+      question: '當然，直接把你的問題告訴我就好。關於目前這個版面、帝國資料或論壇操作，都可以直接問我。',
+      voice: '我聽不見導覽員的語音，應該如何排除播放問題？',
+      mic: '請教我如何開啟麥克風權限並使用語音輸入。',
+      change: '目前沒有安排其他人員，暫時無法換人。'
+    },
+    'zh-Hans': {
+      question: '当然，直接把你的问题告诉我就好。关于当前版面、帝国资料或论坛操作，都可以直接问我。',
+      voice: '我听不到导览员的语音，应该如何排查播放问题？',
+      mic: '请教我如何开启麦克风权限并使用语音输入。',
+      change: '目前没有安排其他角色，暂时无法更换。'
+    },
+    'en': {
+      question: 'Of course. Type your question here. You can ask about this page, the Empire, or how to use the forum.',
+      voice: 'I cannot hear the guide voice. How can I troubleshoot audio playback?',
+      mic: 'How do I grant microphone permission and use voice input?',
+      change: 'No other characters are currently available, so I cannot switch characters yet.'
+    },
+    'ja': {
+      question: 'もちろんです。ここに質問を入力してください。現在のページ、帝国の情報、フォーラムの使い方について質問できます。',
+      voice: 'ガイドの音声が聞こえません。音声再生の問題を解決するにはどうすればよいですか？',
+      mic: 'マイクの使用を許可して音声入力を使う方法を教えてください。',
+      change: '現在、ほかのキャラクターは用意されていないため、変更できません。'
+    },
+    'ko': {
+      question: '물론입니다. 여기에 질문을 입력하세요. 현재 페이지, 제국 정보 또는 포럼 사용법을 물어볼 수 있습니다.',
+      voice: '안내 음성이 들리지 않습니다. 오디오 재생 문제를 어떻게 해결하나요?',
+      mic: '마이크 권한을 허용하고 음성 입력을 사용하는 방법을 알려주세요.',
+      change: '현재 다른 캐릭터가 준비되어 있지 않아 변경할 수 없습니다.'
+    }
+  };
+  function quickPromptText(key) {
+    const lang = guideLanguage();
+    const pack = QUICK_PROMPTS[lang] || QUICK_PROMPTS['zh-Hant'];
+    return pack[key] || '';
+  }
+
   function renderDefaultSuggestions() {
     const box = document.getElementById('suggestions');
     if (!box) return;
     box.innerHTML = '';
-    const SUGGESTIONS = ['我有疑問', '能帶我瀏覽帝國嗎', '語音聽不見', '麥克風怎麼用？', '我可以換人嗎？'];
+    const SUGGESTIONS = [
+      { key:'question', label:'我有疑問' },
+      { key:'tour', label:'能帶我瀏覽帝國嗎' },
+      { key:'voice', label:'語音聽不見' },
+      { key:'mic', label:'麥克風怎麼用？' },
+      { key:'what', label:'我可以換人嗎？' }
+    ];
     const label = document.createElement('div'); label.className = 'sg-label'; label.textContent = '💬 你可以問我：';
     box.appendChild(label);
-    SUGGESTIONS.forEach((s) => {
+    SUGGESTIONS.forEach((item) => {
       const b = document.createElement('button');
-      b.type = 'button'; b.className = 'sugg'; b.textContent = s;
+      b.type = 'button';
+      b.className = 'sugg';
+      b.dataset.action = item.key;
+      b.textContent = item.label;
       b.onclick = () => {
-        if (s === '我可以換人嗎？') { rejectSkinChange(); return; }
-        if (s === '我有疑問') {
-          const msg = '當然，直接把你的問題告訴我就好。關於目前這個版面、帝國資料或論壇操作，都可以直接問我。';
-          speak(msg);
+        const action = b.dataset.action;
+        if (action === 'question') {
+          speak(quickPromptText('question'));
           const ti = document.getElementById('type-input');
           if (ti) setTimeout(() => ti.focus(), 100);
           return;
         }
-        handleUser(s.replace(/？$/, ''));
+        if (action === 'tour') { openTourChooser(); return; }
+        if (action === 'voice') { handleUser(quickPromptText('voice')); return; }
+        if (action === 'mic') { handleUser(quickPromptText('mic')); return; }
+        if (action === 'what') {
+          const msg = quickPromptText('change');
+          showBubble(msg);
+          speak(msg);
+          return;
+        }
       };
       box.appendChild(b);
     });
