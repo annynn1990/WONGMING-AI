@@ -114,7 +114,7 @@
 <body>
   <div id="stage">
     <div id="bubble"></div>
-    <div id="suggestions" style="display:none"></div>
+    <div id="suggestions"></div>
     <section id="chat-panel" aria-label="聊天紀錄" aria-hidden="true">
       <div id="chat-head">
         <div id="chat-heading">聊天紀錄<span id="chat-note">只保留在這次開啟期間</span></div>
@@ -388,6 +388,7 @@
     }
     conversationHistory = [];
     lastAnswerSource = '';
+    renderDefaultSuggestions();
   }
 
   function setChatHistoryOpen(open) {
@@ -791,12 +792,14 @@
     const box = document.getElementById('suggestions');
     if (!box) return;
     box.innerHTML = '';
+    box.style.display = 'none';
   }
 
   function showTourChoices(options) {
     const box = document.getElementById('suggestions');
     if (!box) return;
     box.innerHTML = '';
+    box.style.display = 'flex';
     const ui = guideUI();
     const label = document.createElement('div');
     label.className = 'sg-label tour-label';
@@ -1414,9 +1417,10 @@
   document.getElementById('btn-close').onclick = () => postToParent('close');
 
   // 範例提示清單：一進站就告訴使用者「可以說什麼」，點任一項＝直接問（語音/打字都不用先猜）
-  (function renderSuggestions() {
+  function renderDefaultSuggestions() {
     const box = document.getElementById('suggestions');
     if (!box) return;
+    box.innerHTML = '';
     const SUGGESTIONS = ['我有疑問', '能帶我瀏覽帝國嗎', '語音聽不見', '麥克風怎麼用？', '我可以換人嗎？'];
     const label = document.createElement('div'); label.className = 'sg-label'; label.textContent = '💬 你可以問我：';
     box.appendChild(label);
@@ -1436,7 +1440,9 @@
       };
       box.appendChild(b);
     });
-  })();
+    box.style.display = listening ? 'none' : 'flex';
+  }
+  renderDefaultSuggestions();
   // 打字輸入：Enter 或 ➤ 送出。組字中（注音/拼音選字）按的 Enter 不送，避免誤發半成品
   (function bindTyping() {
     const ti = document.getElementById('type-input');
