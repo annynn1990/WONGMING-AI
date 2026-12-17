@@ -1215,7 +1215,7 @@
       pushConversation('assistant', out, originalOut);
       addChatMessage('assistant', out, lastAnswerSource, originalOut);
       speak(out, true);
-    }).catch((error) => {
+    }).catch(async (error) => {
       console.warn('[Wongming Avatar] chat failed:', error);
       const originalMessage = '剛才的回答發生問題，請再試一次。';
       const message = window.WM_I18N && typeof window.WM_I18N.localize === 'function'
