@@ -107,7 +107,7 @@
       var value = node.nodeValue || '';
       var trimmed = value.trim();
       if (trimmed.length < 2 || trimmed.length > 900) continue;
-      if (!/[\\u3400-\\u9fff]/.test(trimmed)) continue;
+      if (!/[\u3400-\u9fff]/.test(trimmed)) continue;
       result.push({ node: node, original: value, text: trimmed });
     }
     return result;
