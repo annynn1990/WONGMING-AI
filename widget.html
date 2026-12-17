@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <script charset="utf-8" src="i18n.js?v=20261028pages2"></script>
+  <script charset="utf-8" src="i18n.js?v=20261217chat8"></script>
 <title>AI Bot Widget</title>
 <style>
   :root{
@@ -91,6 +91,7 @@
     position:absolute; left:10px; right:10px; bottom:104px;
     display:flex; flex-wrap:wrap; gap:6px; justify-content:center; pointer-events:auto;
   }
+  #suggestions.language-menu-open { z-index:8; } /* 語言選單必須浮在聊天面板上方 */
   #suggestions .sg-label {
     width:100%; text-align:center; font-size:11px; font-weight:600; color:#fff; letter-spacing:.3px;
     text-shadow:0 1px 4px rgba(0,0,0,.55); margin-bottom:2px;
@@ -265,7 +266,7 @@
     const recent = conversationHistory.slice(-6);
     if (recent.length && recent[recent.length - 1].role === 'user' && recent[recent.length - 1].content === q) recent.pop();
     return [
-      { role: 'system', content: '你是「黃名帝國虛擬導覽員」，目前嵌在黃名論壇中。你的工作是介紹網站、理解自然語言、協助操作論壇、解釋目前頁面。請使用繁體中文，自然、直接、像真人導覽員一樣回答，不辱罵、不威脅、不虛構官方資訊。先理解使用者真正意圖，再回答；「這裡、這頁、那個、剛才、下一個」要結合目前頁面與對話上下文理解。要帶路時直接說明目的地，不要把操作指令當成一般問答。若涉及帝國世界觀，視為網站提供的設定/資料。沒有足夠資料就誠實說不知道。\n\n【目前頁面】\n' + JSON.stringify(hostContext) + '\n\n【目前頁面可讀文字】\n' + (hostPageText || '（尚未取得）') + '\n\n【參考資料】\n' + (ctx || '（無）') },
+      { role: 'system', content: '你是「黃名帝國虛擬導覽員」，目前嵌在黃名論壇中。你的工作是介紹網站、理解自然語言、協助操作論壇、解釋目前頁面。請使用' + (window.WM_I18N && typeof window.WM_I18N.getLanguageName === 'function' ? window.WM_I18N.getLanguageName() : '繁體中文') + '，自然、直接、像真人導覽員一樣回答，不辱罵、不威脅、不虛構官方資訊。先理解使用者真正意圖，再回答；「這裡、這頁、那個、剛才、下一個」要結合目前頁面與對話上下文理解。要帶路時直接說明目的地，不要把操作指令當成一般問答。若涉及帝國世界觀，視為網站提供的設定/資料。沒有足夠資料就誠實說不知道。\n\n【目前頁面】\n' + JSON.stringify(hostContext) + '\n\n【目前頁面可讀文字】\n' + (hostPageText || '（尚未取得）') + '\n\n【參考資料】\n' + (ctx || '（無）') },
       ...recent,
       { role: 'user', content: q }
     ];
@@ -354,19 +355,30 @@
     // 不接受遠端啟動麥克風；麥克風只由使用者點擊觸發。
   });
 
+  window.refreshSuggestionVisibility = function () {
+    const box = document.getElementById('suggestions');
+    if (!box || box.classList.contains('language-menu-open')) return;
+    const list = document.getElementById('chat-messages');
+    const hasMessages = !!(list && Array.from(list.children).some(node => !node.classList.contains('chat-empty')));
+    box.style.display = listening || hasMessages ? 'none' : 'flex';
+  };
+
   function addChatMessage(role, content, source) {
     const panel = document.getElementById('chat-panel');
     const list = document.getElementById('chat-messages');
     if (!panel || !list || !content) return;
     const empty = list.querySelector('.chat-empty');
     if (empty) empty.remove();
-    const suggestions = document.getElementById('suggestions');
-    if (suggestions) suggestions.style.display = 'none';
+    if (typeof window.refreshSuggestionVisibility === 'function') window.refreshSuggestionVisibility();
     const row = document.createElement('div');
     row.className = 'chat-message ' + (role === 'user' ? 'user' : 'assistant');
     const meta = document.createElement('div');
     meta.className = 'chat-meta';
-    meta.textContent = role === 'user' ? '您' : ('虛擬導覽員' + (source ? ' · ' + source : ''));
+    meta.dataset.role = role;
+    meta.dataset.source = source || '';
+    meta.textContent = window.WM_I18N && typeof window.WM_I18N.formatChatMeta === 'function'
+      ? window.WM_I18N.formatChatMeta(role, source)
+      : (role === 'user' ? '您' : ('虛擬導覽員' + (source ? ' · ' + source : '')));
     const bubble = document.createElement('div');
     bubble.className = 'chat-text';
     bubble.textContent = String(content);
@@ -383,12 +395,15 @@
       list.textContent = '';
       const empty = document.createElement('div');
       empty.className = 'chat-empty';
-      empty.textContent = '目前還沒有對話紀錄。開始聊天後，內容會顯示在這裡。';
+      empty.textContent = window.WM_I18N && window.WM_I18N.getUI
+        ? window.WM_I18N.getUI().empty
+        : '目前還沒有對話紀錄。開始聊天後，內容會顯示在這裡。';
       list.appendChild(empty);
     }
     conversationHistory = [];
     lastAnswerSource = '';
     renderDefaultSuggestions();
+    if (window.WM_I18N && typeof window.WM_I18N.localizeChat === 'function') window.WM_I18N.localizeChat();
   }
 
   function setChatHistoryOpen(open) {
@@ -397,11 +412,8 @@
     if (!panel) return;
     panel.classList.toggle('open', !!open);
     panel.setAttribute('aria-hidden', String(!open));
-    if (button) {
-      button.setAttribute('aria-expanded', String(!!open));
-      button.setAttribute('aria-label', open ? '關閉聊天紀錄' : '開啟聊天紀錄');
-      button.title = open ? '關閉聊天紀錄' : '開啟聊天紀錄';
-    }
+    if (button) button.setAttribute('aria-expanded', String(!!open));
+    if (window.WM_I18N && typeof window.WM_I18N.localizeChat === 'function') window.WM_I18N.localizeChat();
     if (open) {
       const list = document.getElementById('chat-messages');
       if (list) list.scrollTop = list.scrollHeight;
@@ -1028,8 +1040,11 @@
     const b = document.getElementById('btn-mic');
     b.classList.toggle('listening', on);
     b.textContent = on ? guideUI().listening : guideUI().mic;
-    const sg = document.getElementById('suggestions');
-    if (sg) sg.style.display = on ? 'none' : 'flex'; // 聆聽中收起清單
+    if (typeof window.refreshSuggestionVisibility === 'function') window.refreshSuggestionVisibility();
+    else {
+      const sg = document.getElementById('suggestions');
+      if (sg) sg.style.display = on ? 'none' : 'flex';
+    } // 聆聽中收起清單；結束後依聊天狀態還原
   }
   function startListening() {
     if (!SR) { speak('你的瀏覽器不支援語音辨識，建議用 Chrome 開喔。'); return; }
@@ -1441,6 +1456,7 @@
       box.appendChild(b);
     });
     box.style.display = listening ? 'none' : 'flex';
+    if (typeof window.refreshSuggestionVisibility === 'function') window.refreshSuggestionVisibility();
   }
   renderDefaultSuggestions();
   // 打字輸入：Enter 或 ➤ 送出。組字中（注音/拼音選字）按的 Enter 不送，避免誤發半成品
