@@ -13,7 +13,65 @@ var PARENT_ORIGIN='*';try{PARENT_ORIGIN=new URL(document.referrer).origin||'*';}
 var state={language:'zh-Hant',country:'',ready:false,languageMenuOpen:false,savedSuggestions:''};
 function mapCountry(country){country=String(country||'').toUpperCase();if(country==='TW'||country==='HK'||country==='MO')return'zh-Hant';if(country==='CN'||country==='SG')return'zh-Hans';if(country==='JP')return'ja';if(country==='KR')return'ko';if(country)return'en';return'';}
 async function detect(){var l=(navigator.language||'').toLowerCase();state.language=l.indexOf('zh-tw')===0||l.indexOf('zh-hk')===0||l.indexOf('zh-mo')===0||l.indexOf('zh-hant')===0?'zh-Hant':l.indexOf('zh')===0?'zh-Hans':l.indexOf('ja')===0?'ja':l.indexOf('ko')===0?'ko':'en';}
-async function translate(text){return text;}
+var TRANSLATE_ENDPOINT='https://wongming-ai.vercel.app/api/translate';
+var translationCache=new Map();
+var TRANSLATION_UNAVAILABLE={
+ 'zh-Hans':'已找到相關內容，但目前無法完成翻譯。請稍後再試，或切換回繁體中文。',
+ en:'I found relevant information, but translation is temporarily unavailable. Please try again or switch back to Traditional Chinese.',
+ ja:'関連情報が見つかりましたが、現在翻訳できません。しばらくしてから再試行するか、繁体字中国語に戻してください。',
+ ko:'관련 정보를 찾았지만 현재 번역을 완료할 수 없습니다. 잠시 후 다시 시도하거나 번체 중국어로 전환해 주세요.'
+};
+function splitTranslationText(value){
+ var chars=Array.from(String(value||'')),parts=[];
+ for(var i=0;i<chars.length;i+=850)parts.push(chars.slice(i,i+850).join(''));
+ return parts.length?parts:[''];
+}
+async function translateMany(items,target){
+ target=target||state.language;
+ var originals=(items||[]).map(function(x){return String(x==null?'':x);});
+ if(target==='zh-Hant')return originals;
+ var output=originals.slice(),jobs=[],flat=[];
+ originals.forEach(function(value,index){
+  if(!value.trim())return;
+  var key=target+'\u0000'+value;
+  if(translationCache.has(key)){output[index]=translationCache.get(key);return;}
+  var parts=splitTranslationText(value),job={index:index,key:key,parts:[]};
+  parts.forEach(function(part){
+   var partIndex=flat.length;
+   flat.push(part);
+   job.parts.push(partIndex);
+  });
+  jobs.push(job);
+ });
+ try{
+  for(var offset=0;offset<flat.length;offset+=25){
+   var batch=flat.slice(offset,offset+25);
+   var response=await fetch(TRANSLATE_ENDPOINT,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    cache:'no-store',
+    body:JSON.stringify({target:target,items:batch})
+   });
+   if(!response.ok)throw new Error('translation API HTTP '+response.status);
+   var payload=await response.json();
+   if(!payload||!Array.isArray(payload.translations)||payload.translations.length!==batch.length)throw new Error('invalid translation response');
+   for(var j=0;j<batch.length;j++)flat[offset+j]=String(payload.translations[j]||batch[j]);
+  }
+  jobs.forEach(function(job){
+   var translated=job.parts.map(function(index){return flat[index];}).join('');
+   output[job.index]=translated;
+   translationCache.set(job.key,translated);
+  });
+ }catch(error){
+  console.warn('[Wongming i18n] translation failed:',error);
+  jobs.forEach(function(job){output[job.index]=TRANSLATION_UNAVAILABLE[target]||TRANSLATION_UNAVAILABLE.en;});
+ }
+ return output;
+}
+async function translate(text){
+ var result=await translateMany([String(text||'')],state.language);
+ return result[0]||'';
+}
 function ui(){return UI[state.language]||UI['zh-Hant'];}
 function formatChatMeta(role,source){var u=ui();var sourceMap={'知識庫':u.sourceKnowledge,'Gemini AI':u.sourceGemini,'本機 Ollama 備援':u.sourceOllama,'本機 WebLLM 備援':u.sourceWebLLM,'系統提示':u.sourceSystem};var name=role==='user'?u.chatUser:u.chatAssistant;var extra=source?(' · '+(sourceMap[source]||source)):'';return name+extra;}
 function localizeChat(){
@@ -53,7 +111,8 @@ window.WM_I18N={
  localizeChat:localizeChat,
  ready:function(){return state.promise;},
  localize:translate,
- setLanguage:function(lang){if(LANG[lang]){state.language=lang;state.ready=true;localizeSuggestions();}},
+ setLanguage:function(lang){if(LANG[lang]){state.language=lang;state.ready=true;localizeSuggestions();try{window.dispatchEvent(new CustomEvent('wm-language-changed',{detail:{language:lang}}));}catch(e){}}},
+ localizeMany:translateMany,
  openMenu:function(){
   var box=document.getElementById('suggestions');if(!box)return;
   if(state.languageMenuOpen){restoreSuggestions(box);return;}
