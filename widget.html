@@ -26,8 +26,15 @@
   #type-input {
     flex:1; min-width:0; appearance:none; border:none; outline:none;
     background:rgba(255,255,255,.92); color:var(--ink); border-radius:12px;
-    height:36px; padding:0 12px; font:500 13.5px "Noto Sans TC", system-ui, sans-serif;
+    height:36px; padding:0 43px 0 12px; font:500 13.5px "Noto Sans TC", system-ui, sans-serif;
   }
+  /* ☰ stays inside the input row as an overlay, so it does not add width to the original dock. */
+  #btn-history {
+    position:absolute; right:48px; top:9px; z-index:3;
+    width:28px; min-width:28px; height:28px; padding:0; border-radius:8px;
+    color:var(--brand); background:transparent; font-size:16px;
+  }
+  #btn-history:hover { background:rgba(91,84,232,.10); }
   #type-input::placeholder { color:#888da0; }
   #type-input:focus { background:#fff; box-shadow:0 0 0 2px rgba(91,84,232,.5); }
   .ctrl {
@@ -59,29 +66,34 @@
     background:var(--surface); transform:rotate(45deg); }
   #bubble.show { opacity:1; transform:none; }
 
-  /* ===== 持續式對話視窗 ===== */
+  /* ===== 本次開啟期間的聊天紀錄（不寫入任何瀏覽器儲存）===== */
   #chat-panel {
     display:none; position:absolute; left:50%; right:auto; bottom:102px; transform:translateX(-50%);
     width:auto; max-width:calc(100% - 20px); box-sizing:border-box; z-index:5;
-    max-height:min(44vh, 228px); flex-direction:column; gap:7px; padding:9px 10px 8px;
-    color:#fff; background:rgba(23,25,43,.78); border:1px solid rgba(255,255,255,.18);
-    border-radius:16px; backdrop-filter:blur(13px) saturate(1.25);
-    -webkit-backdrop-filter:blur(13px) saturate(1.25);
-    box-shadow:0 10px 28px rgba(0,0,0,.25); pointer-events:auto;
+    max-height:min(44vh, 228px); flex-direction:column; overflow:hidden; gap:7px; padding:9px 10px 8px;
+    color:var(--ink); background:rgba(250,250,255,.98); border:1px solid rgba(91,84,232,.12);
+    border-radius:18px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    box-shadow:0 16px 45px rgba(13,16,35,.30); pointer-events:auto;
   }
   #chat-panel.open { display:flex; }
-  #chat-head { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-weight:700; }
-  #chat-head button { appearance:none; border:0; color:rgba(255,255,255,.75); background:transparent; cursor:pointer; font:inherit; padding:3px 5px; }
-  #chat-messages { display:flex; flex-direction:column; gap:7px; overflow-y:auto; min-height:0; max-height:165px; padding:2px 2px 4px; overscroll-behavior:contain; }
+  #chat-head { min-height:43px; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 2px 7px; border-bottom:1px solid #e7e7f1; }
+  #chat-heading { flex:1; min-width:0; font-size:13px; font-weight:800; }
+  #chat-note { display:block; margin-top:2px; color:#74758a; font-size:10px; font-weight:500; }
+  #chat-actions { display:flex; align-items:center; gap:5px; }
+  .chat-action { appearance:none; border:0; border-radius:9px; cursor:pointer; background:#eeeeF8; color:#4b4b62; min-height:29px; min-width:29px; padding:0 8px; font-size:11px; font-weight:700; }
+  .chat-action:hover { background:#e2e1f6; }
+  .chat-action:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+  #chat-messages { display:flex; flex-direction:column; flex:1; gap:7px; overflow-y:auto; min-height:0; max-height:165px; padding:9px 2px; overscroll-behavior:contain; scrollbar-width:thin; }
+  .chat-empty { margin:auto; max-width:230px; color:#74758a; text-align:center; font-size:12px; line-height:1.6; }
   .chat-message { display:flex; flex-direction:column; gap:3px; max-width:91%; font-size:12px; line-height:1.5; }
   .chat-message.user { align-self:flex-end; align-items:flex-end; }
   .chat-message.assistant { align-self:flex-start; align-items:flex-start; }
-  .chat-meta { font-size:10px; color:rgba(255,255,255,.7); padding:0 4px; }
-  .chat-text { white-space:pre-wrap; overflow-wrap:anywhere; padding:7px 9px; border-radius:12px; }
+  .chat-meta { font-size:10px; color:#74758a; padding:0 4px; }
+  .chat-text { white-space:pre-wrap; overflow-wrap:anywhere; padding:8px 10px; border-radius:12px; background:#fff; color:#242238; box-shadow:0 2px 8px rgba(28,29,55,.08); }
   .chat-message.user .chat-text { background:#625be8; color:#fff; border-bottom-right-radius:4px; }
-  .chat-message.assistant .chat-text { background:rgba(255,255,255,.96); color:#242238; border-bottom-left-radius:4px; }
-  #chat-settings { display:flex; justify-content:flex-end; align-items:center; gap:7px; border-top:1px solid rgba(255,255,255,.16); padding-top:6px; font-size:11px; color:rgba(255,255,255,.82); }
-  #tts-rate { height:27px; min-width:76px; color:#fff; background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.25); border-radius:8px; padding:0 7px; font:600 11px "Noto Sans TC",system-ui,sans-serif; }
+  .chat-message.assistant .chat-text { border-bottom-left-radius:4px; }
+  #chat-settings { display:flex; justify-content:flex-end; align-items:center; gap:7px; border-top:1px solid #e7e7f1; padding-top:6px; font-size:11px; color:#55566c; }
+  #tts-rate { height:27px; min-width:76px; color:#3d3d55; background:#eeeeF8; border:1px solid #e0e0ef; border-radius:8px; padding:0 7px; font:600 11px "Noto Sans TC",system-ui,sans-serif; }
   #tts-rate option { color:#222033; background:#fff; }
 
   /* ===== 範例提示清單 ===== */
@@ -113,16 +125,23 @@
   <div id="stage">
     <div id="bubble"></div>
     <div id="suggestions" style="display:none"></div>
-    <section id="chat-panel" class="open" aria-label="虛擬人對話視窗" aria-live="polite">
-      <div id="chat-head"><span>對話紀錄</span><button id="btn-clear-chat" type="button" aria-label="清除對話紀錄">清除</button></div>
-      <div id="chat-messages">
-        <div class="chat-message assistant"><div class="chat-meta">黃名帝國虛擬導覽員</div><div class="chat-text">你好，我是黃名帝國虛擬導覽員。你可以直接輸入問題，或按下「說話」與我交談。需要放慢或加快朗讀速度，也可以在這裡調整。</div></div>
+    <section id="chat-panel" aria-label="聊天紀錄" aria-hidden="true">
+      <div id="chat-head">
+        <div id="chat-heading">聊天紀錄<span id="chat-note">只保留在這次開啟期間</span></div>
+        <div id="chat-actions">
+          <button class="chat-action" id="btn-clear-chat" type="button" aria-label="清除聊天紀錄">清除</button>
+          <button class="chat-action" id="btn-close-chat" type="button" aria-label="關閉聊天紀錄">✕</button>
+        </div>
+      </div>
+      <div id="chat-messages" role="log" aria-live="polite">
+        <div class="chat-empty">目前還沒有對話紀錄。開始聊天後，內容會顯示在這裡。</div>
       </div>
       <div id="chat-settings"><label for="tts-rate">語速</label><select id="tts-rate" aria-label="語音播放速度"><option value="0.8">0.8×</option><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.1">1.1×</option><option value="1.2">1.2×</option><option value="1.4">1.4×</option></select></div>
     </section>
     <div id="control-bar">
       <div class="dock-row">
         <input id="type-input" type="text" maxlength="200" placeholder="打字問我也可以…" aria-label="輸入文字問題" />
+        <button class="ctrl" id="btn-history" type="button" aria-label="開啟聊天紀錄" aria-expanded="false" title="開啟聊天紀錄"><span aria-hidden="true">☰</span></button>
         <button class="ctrl primary" id="btn-send" aria-label="送出文字問題"><span aria-hidden="true">➤</span></button>
       </div>
       <div class="dock-row" role="toolbar" aria-label="虛擬人控制列">
@@ -130,7 +149,6 @@
       <button class="ctrl" id="btn-engine" aria-label="切換 2D / 3D 角色" style="display:none">2D／3D</button>
       <button class="ctrl" id="btn-llm" aria-label="翻譯目前頁面" title="翻譯目前頁面"><span aria-hidden="true">🌐</span></button>
       <button class="ctrl" id="btn-mute"  aria-label="靜音" aria-pressed="false"><span aria-hidden="true">🔊</span></button>
-      <button class="ctrl" id="btn-history" aria-label="開啟或收合聊天視窗" aria-expanded="true" title="收合聊天視窗" style="font-size:18px;padding:0 8px"><span aria-hidden="true">☰</span></button>
       <button class="ctrl" id="btn-close" aria-label="收起助理"><span aria-hidden="true">✕</span></button>
       </div>
     </div>
@@ -304,6 +322,11 @@
       postToParent('ready');
       return;
     }
+    if (d.type === 'avatar-end-session') {
+      clearChatMessages();
+      setChatHistoryOpen(false);
+      return;
+    }
     if (d.type === 'avatar-resume') {
       try {
         if (typeof window.__avatarLive2DResume === 'function') window.__avatarLive2DResume();
@@ -346,9 +369,8 @@
     const panel = document.getElementById('chat-panel');
     const list = document.getElementById('chat-messages');
     if (!panel || !list || !content) return;
-    panel.classList.add('open');
-    const chatToggle = document.getElementById('btn-history');
-    if (chatToggle) { chatToggle.setAttribute('aria-expanded', 'true'); chatToggle.title = '收合聊天視窗'; }
+    const empty = list.querySelector('.chat-empty');
+    if (empty) empty.remove();
     const suggestions = document.getElementById('suggestions');
     if (suggestions) suggestions.style.display = 'none';
     const row = document.createElement('div');
@@ -368,9 +390,32 @@
 
   function clearChatMessages() {
     const list = document.getElementById('chat-messages');
-    if (list) list.textContent = '';
+    if (list) {
+      list.textContent = '';
+      const empty = document.createElement('div');
+      empty.className = 'chat-empty';
+      empty.textContent = '目前還沒有對話紀錄。開始聊天後，內容會顯示在這裡。';
+      list.appendChild(empty);
+    }
     conversationHistory = [];
     lastAnswerSource = '';
+  }
+
+  function setChatHistoryOpen(open) {
+    const panel = document.getElementById('chat-panel');
+    const button = document.getElementById('btn-history');
+    if (!panel) return;
+    panel.classList.toggle('open', !!open);
+    panel.setAttribute('aria-hidden', String(!open));
+    if (button) {
+      button.setAttribute('aria-expanded', String(!!open));
+      button.setAttribute('aria-label', open ? '關閉聊天紀錄' : '開啟聊天紀錄');
+      button.title = open ? '關閉聊天紀錄' : '開啟聊天紀錄';
+    }
+    if (open) {
+      const list = document.getElementById('chat-messages');
+      if (list) list.scrollTop = list.scrollHeight;
+    }
   }
 
   function showBubble(text) {
@@ -1429,14 +1474,17 @@
   };
   const clearChatButton = document.getElementById('btn-clear-chat');
   if (clearChatButton) clearChatButton.onclick = clearChatMessages;
+  const closeChatButton = document.getElementById('btn-close-chat');
+  if (closeChatButton) closeChatButton.onclick = () => setChatHistoryOpen(false);
 
-  // 對話框永遠跟隨下方快捷列的實際寬度；快捷列自身維持原本自然寬度。
+  // The dialog follows the unchanged original shortcut dock's measured width.
   const controlBar = document.getElementById('control-bar');
   const chatPanel = document.getElementById('chat-panel');
   function syncChatPanelWidth() {
     if (!controlBar || !chatPanel) return;
     const dockWidth = controlBar.getBoundingClientRect().width;
-    if (dockWidth > 0) chatPanel.style.width = Math.round(dockWidth) + 'px';
+    const safeWidth = Math.min(dockWidth, Math.max(220, window.innerWidth - 20));
+    if (safeWidth > 0) chatPanel.style.width = Math.round(safeWidth) + 'px';
   }
   window.addEventListener('resize', syncChatPanelWidth, { passive: true });
   if (typeof ResizeObserver !== 'undefined' && controlBar) {
@@ -1445,20 +1493,11 @@
   }
   requestAnimationFrame(syncChatPanelWidth);
 
-
   const chatToggleButton = document.getElementById('btn-history');
-  if (chatToggleButton && chatPanel) {
-    chatToggleButton.onclick = () => {
-      const open = !chatPanel.classList.contains('open');
-      chatPanel.classList.toggle('open', open);
-      chatToggleButton.setAttribute('aria-expanded', String(open));
-      chatToggleButton.title = open ? '收合聊天視窗' : '開啟聊天視窗';
-      if (open) {
-        const list = document.getElementById('chat-messages');
-        if (list) list.scrollTop = list.scrollHeight;
-      }
-    };
-  }
+  if (chatToggleButton) chatToggleButton.onclick = () => {
+    const panel = document.getElementById('chat-panel');
+    setChatHistoryOpen(!panel || !panel.classList.contains('open'));
+  };
   document.getElementById('btn-llm').onclick = () => {
     if (window.WM_I18N && typeof window.WM_I18N.openMenu === 'function') {
       window.WM_I18N.openMenu();
