@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <script charset="utf-8" src="i18n.js?v=20261217chat8"></script>
+  <script charset="utf-8" src="i18n.js?v=20261217chat11"></script>
 <title>AI Bot Widget</title>
 <style>
   :root{
@@ -256,17 +256,25 @@
     '郡政府':'這裡是郡政府，可以查看郡政公告、會議、公函與一般文件。'
   };
 
-  function pushConversation(role, content) {
+  function pushConversation(role, content, originalContent) {
     if (!content) return;
-    conversationHistory.push({ role, content: String(content).slice(0, 700) });
+    const entry = { role, content: String(content).slice(0, 700) };
+    if (role === 'assistant') entry.originalContent = String(originalContent == null ? content : originalContent).slice(0, 700);
+    conversationHistory.push(entry);
     if (conversationHistory.length > 8) conversationHistory = conversationHistory.slice(-8);
   }
   function buildLLMMessages(q) {
     const ctx = topK(q, 4).map(e => 'Q：' + e.q + '\nA：' + e.a).join('\n---\n');
     const recent = conversationHistory.slice(-6);
     if (recent.length && recent[recent.length - 1].role === 'user' && recent[recent.length - 1].content === q) recent.pop();
+    const languageName = window.WM_I18N && typeof window.WM_I18N.getLanguageName === 'function'
+      ? window.WM_I18N.getLanguageName() : '繁體中文';
+    const systemPrompt = '你是「黃名帝國虛擬導覽員」，目前嵌在黃名論壇中。你的工作是介紹網站、理解自然語言、協助操作論壇、解釋目前頁面。\n' +
+      '【強制回覆語言】目前訪客選擇的語言是：' + languageName + '。所有面向訪客的回答都必須使用' + languageName + '。即使使用者輸入中文、知識庫或目前頁面資料是中文、先前對話是中文，也必須先理解內容，再以' + languageName + '回答。除非目前選擇繁體中文，否則不得以繁體中文作答。不可只翻譯部分段落。\n' +
+      '請自然、直接、像真人導覽員一樣回答，不辱罵、不威脅、不虛構官方資訊。先理解使用者真正意圖，再回答；「這裡、這頁、那個、剛才、下一個」要結合目前頁面與對話上下文理解。要帶路時直接說明目的地，不要把操作指令當成一般問答。若涉及帝國世界觀，視為網站提供的設定/資料。沒有足夠資料就誠實說不知道。\n\n【目前頁面】\n' +
+      JSON.stringify(hostContext) + '\n\n【目前頁面可讀文字】\n' + (hostPageText || '（尚未取得）') + '\n\n【參考資料】\n' + (ctx || '（無）');
     return [
-      { role: 'system', content: '你是「黃名帝國虛擬導覽員」，目前嵌在黃名論壇中。你的工作是介紹網站、理解自然語言、協助操作論壇、解釋目前頁面。請使用' + (window.WM_I18N && typeof window.WM_I18N.getLanguageName === 'function' ? window.WM_I18N.getLanguageName() : '繁體中文') + '，自然、直接、像真人導覽員一樣回答，不辱罵、不威脅、不虛構官方資訊。先理解使用者真正意圖，再回答；「這裡、這頁、那個、剛才、下一個」要結合目前頁面與對話上下文理解。要帶路時直接說明目的地，不要把操作指令當成一般問答。若涉及帝國世界觀，視為網站提供的設定/資料。沒有足夠資料就誠實說不知道。\n\n【目前頁面】\n' + JSON.stringify(hostContext) + '\n\n【目前頁面可讀文字】\n' + (hostPageText || '（尚未取得）') + '\n\n【參考資料】\n' + (ctx || '（無）') },
+      { role: 'system', content: systemPrompt },
       ...recent,
       { role: 'user', content: q }
     ];
@@ -363,7 +371,7 @@
     box.style.display = listening || hasMessages ? 'none' : 'flex';
   };
 
-  function addChatMessage(role, content, source) {
+  function addChatMessage(role, content, source, originalContent) {
     const panel = document.getElementById('chat-panel');
     const list = document.getElementById('chat-messages');
     if (!panel || !list || !content) return;
@@ -381,6 +389,7 @@
       : (role === 'user' ? '您' : ('虛擬導覽員' + (source ? ' · ' + source : '')));
     const bubble = document.createElement('div');
     bubble.className = 'chat-text';
+    bubble.dataset.originalText = String(originalContent == null ? content : originalContent);
     bubble.textContent = String(content);
     row.appendChild(meta);
     row.appendChild(bubble);
@@ -388,6 +397,27 @@
     while (list.children.length > 28) list.removeChild(list.firstChild);
     list.scrollTop = list.scrollHeight;
   }
+
+
+  async function retranslateChatMessages() {
+    const translator = window.WM_I18N;
+    if (!translator || typeof translator.localizeMany !== 'function') return;
+    const targetLanguage = translator.getLanguage();
+    const bubbles = Array.from(document.querySelectorAll('#chat-messages .chat-message.assistant .chat-text'));
+    const originals = bubbles.map(node => node.dataset.originalText || node.textContent || '');
+    const historyEntries = conversationHistory.filter(entry => entry.role === 'assistant');
+    const historyOriginals = historyEntries.map(entry => entry.originalContent || entry.content || '');
+    if (!originals.length && !historyOriginals.length) return;
+    const translated = await translator.localizeMany(originals.concat(historyOriginals), targetLanguage);
+    if (translator.getLanguage() !== targetLanguage) return;
+    bubbles.forEach((node, index) => { node.textContent = translated[index] || ''; });
+    historyEntries.forEach((entry, index) => {
+      entry.content = String(translated[originals.length + index] || entry.content);
+    });
+    const list = document.getElementById('chat-messages');
+    if (list) list.scrollTop = list.scrollHeight;
+  }
+  window.addEventListener('wm-language-changed', retranslateChatMessages);
 
   function clearChatMessages() {
     const list = document.getElementById('chat-messages');
@@ -485,7 +515,7 @@
   }
 
   // 對外入口：先試官方 Azure AI Speech 神經語音，失敗自動退回瀏覽器語音
-  async function speak(text) {
+  async function speak(text, alreadyLocalized) {
     const myseq = ++speakSeq;
     showBubble(text);
     postToParent('speaking', { text });
@@ -494,9 +524,11 @@
         await window.WM_I18N.ready();
       }
       if (myseq !== speakSeq) return;
-      const localized = (window.WM_I18N && typeof window.WM_I18N.localize === 'function')
-        ? await window.WM_I18N.localize(String(text))
-        : text;
+      const localized = alreadyLocalized
+        ? String(text)
+        : ((window.WM_I18N && typeof window.WM_I18N.localize === 'function')
+          ? await window.WM_I18N.localize(String(text))
+          : text);
       if (myseq !== speakSeq) return;
       const speechText = String(localized || text);
       if (localized && localized !== text) showBubble(localized);
@@ -1176,15 +1208,21 @@
     if (tryHostCommand(text)) { pushConversation('user', text); return; }
     Promise.resolve().then(async () => {
       pushConversation('user', text);
-      const out = await answer(text);
-      pushConversation('assistant', out);
-      addChatMessage('assistant', out, lastAnswerSource);
-      speak(out);
+      const originalOut = await answer(text);
+      const out = window.WM_I18N && typeof window.WM_I18N.localize === 'function'
+        ? await window.WM_I18N.localize(originalOut)
+        : originalOut;
+      pushConversation('assistant', out, originalOut);
+      addChatMessage('assistant', out, lastAnswerSource, originalOut);
+      speak(out, true);
     }).catch((error) => {
       console.warn('[Wongming Avatar] chat failed:', error);
-      const message = '剛才的回答發生問題，請再試一次。';
-      addChatMessage('assistant', message, '系統提示');
-      speak(message);
+      const originalMessage = '剛才的回答發生問題，請再試一次。';
+      const message = window.WM_I18N && typeof window.WM_I18N.localize === 'function'
+        ? await window.WM_I18N.localize(originalMessage)
+        : originalMessage;
+      addChatMessage('assistant', message, '系統提示', originalMessage);
+      speak(message, true);
     });
   }
 
