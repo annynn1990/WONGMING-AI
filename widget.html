@@ -157,7 +157,7 @@
     }
   }
   </script>
-  <script charset="utf-8" src="knowledge.js?v=20260924"></script>
+  <script charset="utf-8" src="knowledge.js?v=20261218faqfix1"></script>
 
   <!-- M4b：WebLLM（瀏覽器內跑小模型，零金鑰）。函式庫改成「按下🧠才動態 import」，
        一般訪客（不啟用大腦）不會下載這包 JS。控制權掛到 window.LLM。 -->
@@ -1198,7 +1198,7 @@
     return true;
   }
 
-  function handleUser(text) {
+  function handleUser(text, fixedKnowledgeQuestion) {
     text = String(text || '').trim();
     if (!text) return;
     addChatMessage('user', text);
@@ -1206,7 +1206,16 @@
     if (tryHostCommand(text)) { pushConversation('user', text); return; }
     Promise.resolve().then(async () => {
       pushConversation('user', text);
-      const originalOut = await answer(text);
+      const fixedEntry = fixedKnowledgeQuestion
+        ? (window.KB || []).find(entry => entry && String(entry.q || '').trim() === fixedKnowledgeQuestion)
+        : null;
+      let originalOut;
+      if (fixedEntry && fixedEntry.a) {
+        lastAnswerSource = '知識庫';
+        originalOut = String(fixedEntry.a);
+      } else {
+        originalOut = await answer(text);
+      }
       const out = window.WM_I18N && typeof window.WM_I18N.localize === 'function'
         ? await window.WM_I18N.localize(originalOut)
         : originalOut;
@@ -1685,8 +1694,8 @@
           return;
         }
         if (action === 'tour') { openTourChooser(); return; }
-        if (action === 'voice') { handleUser(quickPromptText('voice')); return; }
-        if (action === 'mic') { handleUser(quickPromptText('mic')); return; }
+        if (action === 'voice') { handleUser(quickPromptText('voice'), '語音聽不見'); return; }
+        if (action === 'mic') { handleUser(quickPromptText('mic'), '麥克風怎麼用'); return; }
         if (action === 'what') {
           const msg = quickPromptText('change');
           showBubble(msg);
