@@ -142,7 +142,15 @@
     try { widgetUrl = new URL(widgetOverride, base || 'https://annynn1990.github.io/WONGMING-AI/').toString(); } catch (e) {}
   }
   if (!widgetUrl) {
-    widgetUrl = (base || 'https://annynn1990.github.io/WONGMING-AI/') + 'widget.html?v=20261217langfix1';
+    widgetUrl = (base || 'https://annynn1990.github.io/WONGMING-AI/') + 'widget.html';
+  }
+  // 不論 data-widget 是否指定，均替 iframe 資源加入版本號，避免沿用舊版聊天視窗快取。
+  try {
+    var versionedWidgetUrl = new URL(widgetUrl, base || location.href);
+    versionedWidgetUrl.searchParams.set('v', '20261218faqroute2');
+    widgetUrl = versionedWidgetUrl.toString();
+  } catch (e) {
+    widgetUrl += (widgetUrl.indexOf('?') < 0 ? '?' : '&') + 'v=20261218faqroute2';
   }
   // 預設先收合；只在同一分頁已開啟，或嵌入端明確設定 data-open="true" 時自動載入。
   // 用 sessionStorage 保留同一分頁的操作狀態，不再沿用舊的跨工作階段 localStorage 開啟值。
