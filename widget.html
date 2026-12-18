@@ -364,9 +364,9 @@
   window.refreshSuggestionVisibility = function () {
     const box = document.getElementById('suggestions');
     if (!box || box.classList.contains('language-menu-open')) return;
-    const list = document.getElementById('chat-messages');
-    const hasMessages = !!(list && Array.from(list.children).some(node => !node.classList.contains('chat-empty')));
-    box.style.display = listening || hasMessages ? 'none' : 'flex';
+    // 選項列只依目前是否有選項決定顯示，不因聊天紀錄或麥克風聆聽狀態而隱藏。
+    // 導覽流程清空選項時仍保持隱藏。
+    box.style.display = box.children.length ? 'flex' : 'none';
   };
 
   function addChatMessage(role, content, source, originalContent) {
@@ -1245,8 +1245,8 @@
     if (typeof window.refreshSuggestionVisibility === 'function') window.refreshSuggestionVisibility();
     else {
       const sg = document.getElementById('suggestions');
-      if (sg) sg.style.display = on ? 'none' : 'flex';
-    } // 聆聽中收起清單；結束後依聊天狀態還原
+      if (sg) sg.style.display = sg.children.length ? 'flex' : 'none';
+    } // 聆聽時也保留快捷選項
   }
   function startListening() {
     if (!SR) { speak('你的瀏覽器不支援語音辨識，建議用 Chrome 開喔。'); return; }
@@ -1709,7 +1709,7 @@
       };
       box.appendChild(b);
     });
-    box.style.display = listening ? 'none' : 'flex';
+    box.style.display = box.children.length ? 'flex' : 'none';
     if (typeof window.refreshSuggestionVisibility === 'function') window.refreshSuggestionVisibility();
   }
   renderDefaultSuggestions();
