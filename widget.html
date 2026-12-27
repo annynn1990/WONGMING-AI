@@ -724,7 +724,7 @@
 
   // 第二順位：Gemini API。API Key 只存在伺服器環境變數，不會傳到瀏覽器。
   async function askCloudAI(q) {
-    const response = await fetch('https://wongming-ai.vercel.app/api/chat', {
+    const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       cache: 'no-store',
