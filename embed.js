@@ -44,6 +44,25 @@
     return;
   }
 
+  // fid=132 版面不顯示虛擬人；只限該版面的列表頁，不影響其他頁面。
+  var wmHideForForum132 = false;
+  try {
+    var params132 = new URLSearchParams(location.search || '');
+    wmHideForForum132 =
+      /\/bbswm\/forum\.php$/i.test(location.pathname || '') &&
+      String(params132.get('mod') || '').toLowerCase() === 'forumdisplay' &&
+      params132.get('fid') === '132';
+  } catch (e) {}
+  if (wmHideForForum132) {
+    try {
+      var oldAvatarRoot132 = document.getElementById('avatar-widget-root');
+      if (oldAvatarRoot132) oldAvatarRoot132.remove();
+      delete window.AvatarWidget;
+    } catch (e) {}
+    window.__WM_AVATAR_WIDGET_INSTANCE__ = false;
+    return;
+  }
+
   // 黃名天文台（fid=554）不載入虛擬人；從該版面進入的主題頁也沿用停用狀態。
   var wmHideForForum554 = false;
   try {
