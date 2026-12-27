@@ -53,9 +53,23 @@ export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
+  // The widget is hosted on GitHub Pages but this API runs on Vercel.
+  // Explicitly allow the trusted forum / GitHub Pages origins for browser CORS.
+  const requestOrigin = String(req.headers.origin || '');
+  const allowedOrigin = isAllowedOrigin(req) ? requestOrigin : '';
+  if (allowedOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+    res.setHeader('Vary', 'Origin');
+  }
+
   if (req.method === 'OPTIONS') {
+    if (!allowedOrigin) {
+      res.status(403).json({ error: 'Forbidden origin' });
+      return;
+    }
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Max-Age', '86400');
     res.status(204).end();
     return;
   }
