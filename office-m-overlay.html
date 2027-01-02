@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>小蔣獨立角色圖層</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent}
+canvas{display:block;width:100%;height:100%;background:transparent}
+</style>
+</head>
+<body>
+<canvas id="director"></canvas>
+<script src="https://cubism.live2d.com/sdk-web/cubismcore/live2dcubismcore.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@6.5.10/dist/browser/pixi.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-live2d-display@0.4.0/dist/cubism4.min.js"></script>
+<script>
+(function(){
+'use strict';
+const MODEL='https://annynn1990.github.io/WONGMING-AI/%E8%99%9B%E6%93%AC%E4%BA%BAlive2d/office_m/office_m.model3.json';
+const canvas=document.getElementById('director');
+const app=new PIXI.Application({view:canvas,resizeTo:window,autoStart:true,backgroundAlpha:0,antialias:true});
+let model=null,position='mirror',mouth=0,visible=false,ready=false,fadeFrame=0;
+const origin='https://annynn1990.github.io';
+function layout(){
+ if(!model)return;
+ const h=480;
+ const nativeH=(model.internalModel&&model.internalModel.height)||1000;
+ const scale=(h/nativeH)*0.95*1.9;
+ model.scale.set(scale);
+ const rightX=window.innerWidth-16-170;
+ model.x=position==='mirror'?window.innerWidth-rightX:rightX;
+ model.y=window.innerHeight-16;
+}
+function fadeTo(alpha,duration){
+ return new Promise(resolve=>{
+  const start=model.alpha, began=performance.now();
+  function tick(now){
+   const p=Math.min(1,(now-began)/duration);
+   model.alpha=start+(alpha-start)*p;
+   if(p<1)requestAnimationFrame(tick);else resolve();
+  }
+  requestAnimationFrame(tick);
+ });
+}
+function notify(type,extra){
+ parent.postMessage(Object.assign({ns:'wm-office-m-overlay',type},extra||{}),origin);
+}
+async function start(){
+ try{
+  const Live=PIXI.live2d.Live2DModel;
+  try{Live.registerTicker(PIXI.Ticker)}catch(e){}
+  model=await Live.from(MODEL);
+  model.anchor.set(0.5,1);
+  model.alpha=0;
+  app.stage.addChild(model);
+  layout();
+  window.addEventListener('resize',layout);
+  const core=model.internalModel&&model.internalModel.coreModel;
+  if(core){
+   const ids=['ParamMouthOpenY','ParamMouthOpen','PARAM_MOUTH_OPEN_Y'];
+   app.ticker.add(()=>{
+    ids.forEach(id=>{try{core.setParameterValueById(id,mouth)}catch(e){}});
+   });
+  }
+  ready=true;notify('ready');
+ }catch(e){notify('error',{message:String(e&&e.message||e)})}
+}
+window.addEventListener('message',async function(ev){
+ if(ev.origin!==origin)return;
+ const d=ev.data||{};
+ if(d.ns!=='wm-office-m-overlay'||!model)return;
+ if(d.type==='show'){
+  position='mirror';layout();visible=true;
+  await fadeTo(1,550);notify('show-done');
+ }else if(d.type==='handoff'){
+  await fadeTo(0,300);position='guide';layout();await fadeTo(1,550);notify('handoff-done');
+ }else if(d.type==='mouth'){
+  mouth=Math.max(0,Math.min(1,Number(d.value)||0));
+ }else if(d.type==='hide'){
+  await fadeTo(0,250);visible=false;
+ }
+});
+start();
+})();
+</script>
+</body>
+</html>
