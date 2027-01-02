@@ -707,7 +707,12 @@
     var areaState = getForumAreaState(fid, area);
     // 首頁每天只要有今天的節日資料，就在本次頁面載入時自動介紹；
     // 不讓 sessionStorage 裡「已介紹過」的狀態阻止首頁節日提醒。
-    var shouldGreet = !!(widgetOpen && (areaState.pending || (area === '論壇首頁' && wmTodayHolidayGreeting)));
+    // 法律資源中心：首次進入照舊觸發；瀏覽器重新整理也視為重新到訪。
+    // 使用 navigation entry 判斷 reload，避免同一頁打開/收合虛擬人時重複觸發。
+    var navigationEntry = (window.performance && performance.getEntriesByType)
+      ? performance.getEntriesByType('navigation')[0] : null;
+    var isPageReload = !!(navigationEntry && navigationEntry.type === 'reload');
+    var shouldGreet = !!(widgetOpen && (areaState.pending || (fid === '45' && isPageReload) || (area === '論壇首頁' && wmTodayHolidayGreeting)));
     if (shouldGreet) {
       try { sessionStorage.removeItem('wm_pending_forum_greeting'); } catch (e) {}
     }
