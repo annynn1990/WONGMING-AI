@@ -21,7 +21,7 @@ const MODEL='https://annynn1990.github.io/WONGMING-AI/%E8%99%9B%E6%93%AC%E4%BA%B
 const canvas=document.getElementById('director');
 const app=new PIXI.Application({view:canvas,resizeTo:window,autoStart:true,backgroundAlpha:0,antialias:true});
 let model=null,position='mirror',mouth=0,visible=false,ready=false,fadeFrame=0;
-const origin='https://annynn1990.github.io';
+const parentOrigin='https://www.wongmingempire.com';
 function layout(){
  if(!model)return;
  const h=480;
@@ -44,7 +44,7 @@ function fadeTo(alpha,duration){
  });
 }
 function notify(type,extra){
- parent.postMessage(Object.assign({ns:'wm-office-m-overlay',type},extra||{}),origin);
+ parent.postMessage(Object.assign({ns:'wm-office-m-overlay',type},extra||{}),parentOrigin);
 }
 async function start(){
  try{
@@ -67,7 +67,7 @@ async function start(){
  }catch(e){notify('error',{message:String(e&&e.message||e)})}
 }
 window.addEventListener('message',async function(ev){
- if(ev.origin!==origin)return;
+ if(ev.origin!==parentOrigin)return;
  const d=ev.data||{};
  if(d.ns!=='wm-office-m-overlay'||!model)return;
  if(d.type==='show'){
