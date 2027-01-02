@@ -166,7 +166,7 @@
   // 不論 data-widget 是否指定，均替 iframe 資源加入版本號，避免沿用舊版聊天視窗快取。
   try {
     var versionedWidgetUrl = new URL(widgetUrl, base || location.href);
-    versionedWidgetUrl.searchParams.set('v', '20261218faqroute2');
+    versionedWidgetUrl.searchParams.set('v', '20270102-office-m-overlay-readyfix1');
     widgetUrl = versionedWidgetUrl.toString();
   } catch (e) {
     widgetUrl += (widgetUrl.indexOf('?') < 0 ? '?' : '&') + 'v=20261218faqroute2';
@@ -278,7 +278,7 @@
   // 小蔣使用獨立透明全螢幕圖層；不改動右下角原虛擬人視窗與控制介面。
   var officeMOverlay = document.createElement('iframe');
   officeMOverlay.title = '法律中心主任小蔣角色圖層';
-  officeMOverlay.src = base + 'office-m-overlay.html?v=1';
+  officeMOverlay.src = base + 'office-m-overlay.html?v=20270102-readyfix1';
   officeMOverlay.setAttribute('aria-hidden', 'true');
   officeMOverlay.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;background:transparent;pointer-events:none;z-index:2147483001;display:block;';
   (document.body || document.documentElement).appendChild(officeMOverlay);
@@ -292,11 +292,16 @@
     }
     try { officeMOverlay.contentWindow.postMessage(message, 'https://annynn1990.github.io'); } catch (e) {}
   }
-  officeMOverlay.addEventListener('load', function () {
-    officeMOverlayReady = true;
-    officeMOverlayQueue.splice(0).forEach(function (message) {
-      try { officeMOverlay.contentWindow.postMessage(message, 'https://annynn1990.github.io'); } catch (e) {}
-    });
+  // 不以 iframe 的 load 事件判定模型已就緒：HTML 載完不代表 Live2D 模型已載入。
+  // 只等 office-m-overlay.html 在 Live2DModel.from() 成功後送出明確 ready。
+  officeMOverlay.addEventListener('error', function () {
+    if (iframe.contentWindow) {
+      iframe.contentWindow.postMessage({
+        ns: NS_OUT,
+        type: 'legal-director-show-done',
+        error: '小蔣角色圖層檔案載入失敗'
+      }, widgetOrigin);
+    }
   });
   window.addEventListener('message', function (event) {
     if (event.origin !== 'https://annynn1990.github.io') return;
