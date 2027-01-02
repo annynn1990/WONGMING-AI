@@ -166,7 +166,7 @@
   // 不論 data-widget 是否指定，均替 iframe 資源加入版本號，避免沿用舊版聊天視窗快取。
   try {
     var versionedWidgetUrl = new URL(widgetUrl, base || location.href);
-    versionedWidgetUrl.searchParams.set('v', '20270102-office-m-overlay-readyfix1');
+    versionedWidgetUrl.searchParams.set('v', '20270102-office-stage-mirror-v2');
     widgetUrl = versionedWidgetUrl.toString();
   } catch (e) {
     widgetUrl += (widgetUrl.indexOf('?') < 0 ? '?' : '&') + 'v=20261218faqroute2';
@@ -278,9 +278,9 @@
   // 小蔣使用獨立透明全螢幕圖層；不改動右下角原虛擬人視窗與控制介面。
   var officeMOverlay = document.createElement('iframe');
   officeMOverlay.title = '法律中心主任小蔣角色圖層';
-  officeMOverlay.src = base + 'office-m-overlay.html?v=20270102-readyfix1';
+  officeMOverlay.src = base + 'office-m-overlay.html?v=20270102-stage-mirror-v2';
   officeMOverlay.setAttribute('aria-hidden', 'true');
-  officeMOverlay.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;background:transparent;pointer-events:none;z-index:2147483001;display:block;';
+  officeMOverlay.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;background:transparent;pointer-events:none;z-index:2147482999;display:block;';
   (document.body || document.documentElement).appendChild(officeMOverlay);
   var officeMOverlayReady = false;
   var officeMOverlayQueue = [];

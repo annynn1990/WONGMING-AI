@@ -21,24 +21,32 @@ const MODEL='https://annynn1990.github.io/WONGMING-AI/%E8%99%9B%E6%93%AC%E4%BA%B
 const canvas=document.getElementById('director');
 const app=new PIXI.Application({view:canvas,resizeTo:window,autoStart:true,backgroundAlpha:0,antialias:true});
 let model=null,position='mirror',mouth=0,visible=false,ready=false,fadeFrame=0;
+let viewportMask=null;
 const parentOrigin='https://www.wongmingempire.com';
 function layout(){
  if(!model)return;
- const h=480;
+ // 與 widget.html 的 340x480 舞台使用完全相同的取景、縮放與錨點。
+ // 先鏡射整個舞台框，再在交接時切回右側原舞台框。
+ const frameWidth=340,frameHeight=480,edge=16;
  const nativeH=(model.internalModel&&model.internalModel.height)||1000;
- const scale=(h/nativeH)*0.95*1.9;
+ const scale=(frameHeight/nativeH)*0.95*1.9;
+ const frameLeft=position==='mirror'?edge:window.innerWidth-edge-frameWidth;
+ const frameTop=window.innerHeight-edge-frameHeight;
  model.scale.set(scale);
- const rightX=window.innerWidth-16-170;
- model.x=position==='mirror'?window.innerWidth-rightX:rightX;
- model.y=window.innerHeight-16;
+ model.position.set(frameLeft+frameWidth*0.5,frameTop+nativeH*scale+frameHeight*0.04);
+ if(viewportMask){
+  viewportMask.clear();
+  viewportMask.beginFill(0xffffff,1).drawRect(frameLeft,frameTop,frameWidth,frameHeight).endFill();
+ }
 }
 function fadeTo(alpha,duration){
  return new Promise(resolve=>{
   const start=model.alpha, began=performance.now();
   function tick(now){
    const p=Math.min(1,(now-began)/duration);
-   model.alpha=start+(alpha-start)*p;
-   if(p<1)requestAnimationFrame(tick);else resolve();
+   const eased=p*p*(3-2*p);
+   model.alpha=start+(alpha-start)*eased;
+   if(p<1)requestAnimationFrame(tick);else{model.alpha=alpha;resolve();}
   }
   requestAnimationFrame(tick);
  });
@@ -53,7 +61,10 @@ async function start(){
   model=await Live.from(MODEL);
   model.anchor.set(0.5,1);
   model.alpha=0;
+  viewportMask=new PIXI.Graphics();
+  app.stage.addChild(viewportMask);
   app.stage.addChild(model);
+  model.mask=viewportMask;
   layout();
   window.addEventListener('resize',layout);
   const core=model.internalModel&&model.internalModel.coreModel;
