@@ -211,6 +211,33 @@
     'position:fixed', 'right:16px', 'bottom:16px',
     'z-index:2147483000', 'width:' + EXPANDED.w + 'px', 'height:' + EXPANDED.h + 'px'
   ].join(';');
+  var legalStageFullscreen = false;
+  function setLegalStageFullscreen(enabled) {
+    legalStageFullscreen = !!enabled;
+    if (legalStageFullscreen) {
+      root.style.left = '0';
+      root.style.top = '0';
+      root.style.right = 'auto';
+      root.style.bottom = 'auto';
+      root.style.width = '100vw';
+      root.style.height = '100vh';
+      root.style.maxWidth = 'none';
+      root.style.maxHeight = 'none';
+      root.style.borderRadius = '0';
+      root.style.overflow = 'hidden';
+    } else {
+      root.style.left = '';
+      root.style.top = '';
+      root.style.right = '16px';
+      root.style.bottom = '16px';
+      root.style.width = '60px';
+      root.style.height = '60px';
+      root.style.maxWidth = '';
+      root.style.maxHeight = '';
+      root.style.borderRadius = '';
+      root.style.overflow = '';
+    }
+  }
 
   // 3) iframe（虛擬人本體）
   var iframe = document.createElement('iframe');
@@ -288,8 +315,13 @@
     try { sessionStorage.setItem('wm_ai_open_session', open ? '1' : '0'); } catch (e) {}
     if (open) {
       ensureIframeLoaded();
-      root.style.width = EXPANDED.w + 'px';
-      root.style.height = EXPANDED.h + 'px';
+      if (legalStageFullscreen) {
+        root.style.width = '100vw';
+        root.style.height = '100vh';
+      } else {
+        root.style.width = EXPANDED.w + 'px';
+        root.style.height = EXPANDED.h + 'px';
+      }
       iframe.style.display = 'block';
       bubble.style.display = 'none';
       // iframe 從 display:none 恢復後，通知子頁重新量測 renderer/canvas。
@@ -302,8 +334,7 @@
       if (wasOpen && iframeLoaded && iframe.contentWindow) {
         try { iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'avatar-end-session' }, widgetOrigin); } catch (e) {}
       }
-      root.style.width = '60px';
-      root.style.height = '60px';
+      setLegalStageFullscreen(false);
       iframe.style.display = 'none';
       bubble.style.display = 'flex';
     }
@@ -804,6 +835,17 @@
 
     if (widgetOrigin !== '*' && e.origin !== widgetOrigin) return;
     if (d.ns !== NS_IN) return;
+    if (d.type === 'legal-stage-fullscreen') {
+      if (widgetOpen) {
+        setLegalStageFullscreen(true);
+        setTimeout(function () {
+          try {
+            if (iframe.contentWindow) iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'avatar-resume' }, widgetOrigin);
+          } catch (err) {}
+        }, 100);
+      }
+      return;
+    }
     if (d.type === 'close') setOpen(false);
     if (d.type === 'ready') {
       widgetReady = true;
