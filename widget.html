@@ -285,6 +285,7 @@
   let legalConsultationStarted = false;
   let legalConsultationAnswered = false;
   let legalConsultationBusy = false;
+  let speakerVoiceOverride = '';
   let isSpeaking = false, mouthValue = 0, mouthTarget = 0.7;
   let lipIds = ['ParamMouthOpenY'];
   let ttsMuted = false, ttsRate = 1.0, ttVoice = null;
@@ -481,7 +482,7 @@
   }
 
   // 依目前翻譯語言選擇同語言的系統聲線；不能再把中文 ttVoice 強塞給日文／韓文。
-  function browserVoiceForLanguage(languageCode) {
+  function browserVoiceForLanguage(languageCode, gender) {
     const vs = ('speechSynthesis' in window) ? speechSynthesis.getVoices() : [];
     const requested = String(languageCode || 'zh-TW').toLowerCase();
     const prefix = requested.split('-')[0];
@@ -490,19 +491,40 @@
     const candidates = exact.length ? exact : sameLanguage;
     if (!candidates.length) return null;
 
-    const preferredNames = {
-      'zh-tw': /(HsiaoChen|HsiaoYu|Yating|Zhiwei|曉臻|曉雨|Microsoft)/i,
-      'zh-cn': /(Xiaoxiao|Xiaoyi|Microsoft)/i,
-      'en-us': /(Aria|Jenny|Microsoft)/i,
-      'ja-jp': /(Nanami|Haruka|Microsoft|日本語)/i,
-      'ko-kr': /(SunHi|InJoon|Microsoft|한국어)/i
+    const preferredNames = gender === 'male' ? {
+      'zh-tw': /(YunJhe|Zhiwei|male|男)/i,
+      'zh-cn': /(Yunxi|Yunyang|Yunjian|Yunye|male|男)/i,
+      'en-us': /(Guy|Davis|Tony|male)/i,
+      'ja-jp': /(Keita|Daichi|male|男性)/i,
+      'ko-kr': /(InJoon|male|남성)/i
+    } : {
+      'zh-tw': /(HsiaoChen|HsiaoYu|Yating|曉臻|曉雨)/i,
+      'zh-cn': /(Xiaoxiao|Xiaoyi)/i,
+      'en-us': /(Aria|Jenny)/i,
+      'ja-jp': /(Nanami|Haruka|日本語)/i,
+      'ko-kr': /(SunHi|한국어)/i
     };
     const preference = preferredNames[requested];
     if (preference) {
       const preferred = candidates.find(v => preference.test(v.name || '') && !/Google/i.test(v.name || ''));
       if (preferred) return preferred;
     }
+    // If a matching gendered system voice is unavailable, leave voice selection to the browser.
+    if (gender === 'male') return null;
     return candidates.find(v => !/Google/i.test(v.name || '')) || candidates[0] || null;
+  }
+
+  function maleNeuralVoiceForCurrentLanguage() {
+    const language = window.WM_I18N && typeof window.WM_I18N.getLanguage === 'function'
+      ? window.WM_I18N.getLanguage() : 'zh-Hant';
+    const voices = {
+      'zh-Hant': 'zh-TW-YunJheNeural',
+      'zh-Hans': 'zh-CN-YunxiNeural',
+      'en': 'en-US-GuyNeural',
+      'ja': 'ja-JP-KeitaNeural',
+      'ko': 'ko-KR-InJoonNeural'
+    };
+    return voices[language] || voices['zh-Hant'];
   }
 
   if ('speechSynthesis' in window) {
@@ -539,34 +561,42 @@
       if (localized && localized !== text) showBubble(localized);
       if (ttsMuted) return;
       stopSpeaking();
-      // 預設使用瀏覽器內建語音；只有使用者明確設定非 Vercel API 時才呼叫遠端神經語音。
+      const selectedVoice = speakerVoiceOverride ||
+        ((window.WM_I18N && typeof window.WM_I18N.getVoice === 'function')
+          ? window.WM_I18N.getVoice() : NEURAL_VOICE);
+      const maleSpeaker = !!speakerVoiceOverride;
+      // 使用目前角色指定的聲線；小蔣接手後會持續使用男聲。
       if (TTS_ENDPOINT) {
         try {
-          await speakNeural(speechText, myseq);
+          await speakNeural(speechText, myseq, selectedVoice);
           return;
         } catch (remoteError) {
           if (myseq !== speakSeq || ttsMuted) return;
           console.warn('[Wongming TTS] remote speech failed; using browser voice:', remoteError);
         }
       }
-      speakBrowser(speechText);
+      speakBrowser(speechText, selectedVoice, maleSpeaker);
     } catch (e) {
       if (myseq !== speakSeq || ttsMuted) return;
       const reason = String(e && e.message || e || '');
       console.warn('[Wongming TTS] Edge neural speech failed:', reason);
       // 神經語音連線失敗時，退回瀏覽器內建語音，避免導覽完全無聲。
       console.warn('[Wongming TTS] falling back to browser speech:', reason);
-      speakBrowser(String(text));
+      const selectedVoice = speakerVoiceOverride ||
+        ((window.WM_I18N && typeof window.WM_I18N.getVoice === 'function')
+          ? window.WM_I18N.getVoice() : NEURAL_VOICE);
+      speakBrowser(String(text), selectedVoice, !!speakerVoiceOverride);
     }
   }
 
   // Microsoft Edge Read Aloud 神經語音：抓取 /api/tts 的 MP3，再以實際音量驅動嘴型
-  async function speakNeural(text, seq) {
+  async function speakNeural(text, seq, selectedVoice) {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (audioCtx.state === 'suspended') { try { await audioCtx.resume(); } catch (e) {} }
 
-    const voice = (window.WM_I18N && typeof window.WM_I18N.getVoice === 'function')
-      ? window.WM_I18N.getVoice() : NEURAL_VOICE;
+    const voice = selectedVoice ||
+      ((window.WM_I18N && typeof window.WM_I18N.getVoice === 'function')
+        ? window.WM_I18N.getVoice() : NEURAL_VOICE);
     const sep = TTS_ENDPOINT.indexOf('?') < 0 ? '?' : '&';
     const resp = await fetch(
       TTS_ENDPOINT + sep +
@@ -626,7 +656,7 @@
     src.start(0);
   }
 
-  function speakBrowser(text) {
+  function speakBrowser(text, selectedVoice, maleSpeaker) {
     if (ttsMuted) return;
     if (!('speechSynthesis' in window)) {
       showBubble('此瀏覽器沒有可用的語音播放功能。');
@@ -641,7 +671,7 @@
       : ({'zh-Hant':'zh-TW','zh-Hans':'zh-CN','en':'en-US','ja':'ja-JP','ko':'ko-KR'}[guideLang] || 'zh-TW');
 
     u.lang = speechLang;
-    const languageVoice = browserVoiceForLanguage(speechLang);
+    const languageVoice = browserVoiceForLanguage(speechLang, maleSpeaker ? 'male' : 'female');
     if (languageVoice) {
       u.voice = languageVoice;
     } else if ((speechLang === 'zh-TW' || speechLang === 'zh-CN') && ttVoice) {
@@ -1635,6 +1665,7 @@
       const guideModel = model;
       let officeMModel = null;
       let officeMHasTakenOver = false;
+      let officeMPosition = 'left';
       function getModelLayout(target, xRatio, scaleMultiplier) {
         const w = app.renderer.width, h = app.renderer.height;
         const nativeH = (target.internalModel && target.internalModel.height) || 1000;
@@ -1654,10 +1685,32 @@
         return layout;
       }
       function fit() {
-        if (model) applyModelLayout(model, 0.5, 1);
-        if (officeMModel && officeMModel !== model && !officeMHasTakenOver) {
-          applyModelLayout(officeMModel, 0.18, 0.9);
+        if (guideModel && guideModel.visible && !officeMHasTakenOver) {
+          applyModelLayout(guideModel, 0.5, 1);
         }
+        if (officeMModel) {
+          if (officeMPosition === 'left') applyModelLayout(officeMModel, 0.11, 0.76);
+          else applyModelLayout(officeMModel, 0.5, 1);
+        }
+      }
+
+      function fadeModelTo(target, opacity, duration) {
+        return new Promise(resolve => {
+          const from = Number(target.alpha);
+          const to = Number(opacity);
+          const began = performance.now();
+          function frame(now) {
+            const progress = Math.min(1, (now - began) / duration);
+            const eased = progress * progress * (3 - 2 * progress);
+            target.alpha = from + (to - from) * eased;
+            if (progress < 1) requestAnimationFrame(frame);
+            else {
+              target.alpha = to;
+              resolve();
+            }
+          }
+          requestAnimationFrame(frame);
+        });
       }
       fit(); window.addEventListener('resize', fit);
 
@@ -1693,7 +1746,9 @@
         officeMModel = director;
         director.anchor.set(0.5, 1.0);
         app.stage.addChild(director);
-        applyModelLayout(director, 0.18, 0.9);
+        // 小蔣第一次出場固定站在畫面最左側，與女導覽員並列。
+        officeMPosition = 'left';
+        applyModelLayout(director, 0.11, 0.76);
         director.alpha = 0;
 
         // 小蔣使用自己的 LipSync 參數群組，不改動原導覽員的模型設定。
@@ -1719,55 +1774,34 @@
         try { director.motion('Idle'); } catch (e) {}
         director.on('hit', () => onTap());
 
-        // 從左側淡入，先讓訪客看見主任小蔣，再由原導覽員介紹。
-        await new Promise(resolve => {
-          const began = performance.now();
-          const duration = 420;
-          const fade = now => {
-            const progress = Math.min(1, (now - began) / duration);
-            director.alpha = progress;
-            if (progress < 1) requestAnimationFrame(fade);
-            else resolve();
-          };
-          requestAnimationFrame(fade);
-        });
+        // 小蔣先在畫面最左側淡入，女導覽員仍留在原位介紹他。
+        await fadeModelTo(director, 1, 520);
         return true;
       };
 
       window.__avatarTakeOverOfficeM = async function () {
         if (!officeMModel || officeMHasTakenOver) return !!officeMModel;
         const director = officeMModel;
-        const from = getModelLayout(director, 0.18, 0.9);
-        const to = getModelLayout(director, 0.5, 1);
-        const began = performance.now();
-        const duration = 1850;
 
-        await new Promise(resolve => {
-          const move = now => {
-            const raw = Math.min(1, (now - began) / duration);
-            const eased = raw * raw * (3 - 2 * raw);
-            director.x = from.x + (to.x - from.x) * eased;
-            director.y = from.y + (to.y - from.y) * eased;
-            director.scale.set(from.scale + (to.scale - from.scale) * eased);
-            director.alpha = 1;
-            guideModel.alpha = 1 - eased;
-            if (raw < 1) {
-              requestAnimationFrame(move);
-            } else {
-              guideModel.alpha = 0;
-              try { app.stage.removeChild(guideModel); } catch (e) {}
-              guideModel.visible = false;
-              model = director;
-              officeMHasTakenOver = true;
-              window.__avatarModel = director;
-              try { director.motion('Idle'); } catch (e) {}
-              fit();
-              try { app.renderer.render(app.stage); } catch (e) {}
-              resolve();
-            }
-          };
-          requestAnimationFrame(move);
-        });
+        // 第一段：等女導覽員完整淡出；小蔣仍站在畫面最左側。
+        await fadeModelTo(guideModel, 0, 760);
+        guideModel.visible = false;
+        try { app.stage.removeChild(guideModel); } catch (e) {}
+
+        // 第二段：小蔣先在左側淡出，再移到女導覽員原本的位置。
+        await fadeModelTo(director, 0, 320);
+        officeMPosition = 'center';
+        applyModelLayout(director, 0.5, 1);
+
+        // 第三段：在原導覽員的位置重新淡入，完成角色接替。
+        await fadeModelTo(director, 1, 760);
+        model = director;
+        officeMHasTakenOver = true;
+        window.__avatarModel = director;
+        speakerVoiceOverride = maleNeuralVoiceForCurrentLanguage();
+        try { director.motion('Idle'); } catch (e) {}
+        fit();
+        try { app.renderer.render(app.stage); } catch (e) {}
         return true;
       };
 
