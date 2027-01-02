@@ -1039,11 +1039,23 @@
       if (typeof window.__avatarShowOfficeM !== 'function') {
         throw new Error('Live2D 角色引擎尚未就緒');
       }
+      postToParent('legal-stage-fullscreen');
+      await lawDelay(240);
       await window.__avatarShowOfficeM();
+
+      // 女導覽員介紹時，小蔣保持安靜，嘴型不跟隨女導覽員的聲音。
       await speakAndWait(introduction);
-      if (typeof window.__avatarTakeOverOfficeM === 'function') {
-        await window.__avatarTakeOverOfficeM();
+
+      if (typeof window.__avatarTakeOverOfficeM !== 'function') {
+        throw new Error('小蔣接替程序尚未就緒');
       }
+      await window.__avatarTakeOverOfficeM();
+
+      // 完成交接後才開啟小蔣自己的嘴型同步，並由男聲自我介紹。
+      if (typeof window.__avatarEnableOfficeMLipSync === 'function') {
+        window.__avatarEnableOfficeMLipSync();
+      }
+      await speakAndWait('我是法律中心主任小蔣，很高興替你解答。');
     } catch (error) {
       console.warn('[Wongming Avatar] office_m character transition failed:', error);
       await speak('小蔣目前無法出場，請稍後重新整理頁面再試。');
@@ -1666,6 +1678,7 @@
       let officeMModel = null;
       let officeMHasTakenOver = false;
       let officeMPosition = 'left';
+      let officeMLipSyncEnabled = false;
       function getModelLayout(target, xRatio, scaleMultiplier) {
         const w = app.renderer.width, h = app.renderer.height;
         const nativeH = (target.internalModel && target.internalModel.height) || 1000;
@@ -1684,12 +1697,19 @@
         target.y = layout.y;
         return layout;
       }
+      function applyModelLeftLayout(target, scaleMultiplier) {
+        const layout = getModelLayout(target, 0, scaleMultiplier);
+        target.scale.set(layout.scale);
+        target.x = Math.abs(target.width) / 2 + Math.max(16, app.renderer.width * 0.012);
+        target.y = layout.y;
+        return layout;
+      }
       function fit() {
         if (guideModel && guideModel.visible && !officeMHasTakenOver) {
           applyModelLayout(guideModel, 0.5, 1);
         }
         if (officeMModel) {
-          if (officeMPosition === 'left') applyModelLayout(officeMModel, 0.11, 0.76);
+          if (officeMPosition === 'left') applyModelLeftLayout(officeMModel, 0.76);
           else applyModelLayout(officeMModel, 0.5, 1);
         }
       }
@@ -1761,11 +1781,12 @@
           const core = director.internalModel.coreModel;
           const originalUpdate = core.update.bind(core);
           core.update = function () {
-            const amount = computeMouth();
+            const result = originalUpdate();
+            const amount = officeMLipSyncEnabled ? computeMouth() : 0;
             for (const id of directorLipIds) {
               try { core.setParameterValueById(id, amount); } catch (e) {}
             }
-            return originalUpdate();
+            return result;
           };
         } catch (error) {
           console.warn('[Wongming Avatar] office_m lip sync setup failed:', error);
@@ -1777,6 +1798,10 @@
         // 小蔣先在畫面最左側淡入，女導覽員仍留在原位介紹他。
         await fadeModelTo(director, 1, 520);
         return true;
+      };
+
+      window.__avatarEnableOfficeMLipSync = function () {
+        officeMLipSyncEnabled = true;
       };
 
       window.__avatarTakeOverOfficeM = async function () {
@@ -1823,6 +1848,7 @@
         try { delete window.__avatarLive2DResume; } catch (e) { window.__avatarLive2DResume = null; }
         try { delete window.__avatarShowOfficeM; } catch (e) { window.__avatarShowOfficeM = null; }
         try { delete window.__avatarTakeOverOfficeM; } catch (e) { window.__avatarTakeOverOfficeM = null; }
+        try { delete window.__avatarEnableOfficeMLipSync; } catch (e) { window.__avatarEnableOfficeMLipSync = null; }
         try { app && app.destroy(true, { children: true, texture: true, baseTexture: true }); } catch (e) {}
         app = null; model = null; canvas.remove();
       } };
