@@ -286,6 +286,8 @@
   let legalConsultationAnswered = false;
   let legalConsultationBusy = false;
   let speakerVoiceOverride = '';
+  let legalDirectorLipSyncEnabled = false;
+  let lastLegalDirectorMouthPost = 0;
   let isSpeaking = false, mouthValue = 0, mouthTarget = 0.7;
   let lipIds = ['ParamMouthOpenY'];
   let ttsMuted = false, ttsRate = 1.0, ttVoice = null;
@@ -333,6 +335,10 @@
       } catch (err) {
         console.warn('[Wongming Avatar] resume after reopen failed:', err);
       }
+      return;
+    }
+    if (d.type === 'legal-director-show-done' || d.type === 'legal-director-handoff-done') {
+      window.dispatchEvent(new CustomEvent('wm-legal-director-result', { detail: d }));
       return;
     }
     if (d.type === 'say') speak(String(d.text || '').slice(0, 600));
@@ -957,7 +963,35 @@
   }
 
 
-  // ===== 法律資源中心：法律諮詢入口與主任小蔣登場 =====
+  // ===== 法律資源中心：獨立全螢幕小蔣圖層 =====
+  function requestLegalDirector(action, timeoutMs) {
+    return new Promise((resolve, reject) => {
+      const responseType = action === 'legal-director-show'
+        ? 'legal-director-show-done' : 'legal-director-handoff-done';
+      let settled = false;
+      const cleanup = () => {
+        window.removeEventListener('wm-legal-director-result', onResult);
+        clearTimeout(timer);
+      };
+      const onResult = (event) => {
+        const detail = event.detail || {};
+        if (detail.type !== responseType || settled) return;
+        settled = true;
+        cleanup();
+        if (detail.error) reject(new Error(detail.error));
+        else resolve(true);
+      };
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        cleanup();
+        reject(new Error('小蔣角色圖層逾時，請重新整理後再試'));
+      }, timeoutMs || 20000);
+      window.addEventListener('wm-legal-director-result', onResult);
+      postToParent(action);
+    });
+  }
+
   function lawDelay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
   }
@@ -1036,25 +1070,24 @@
 
     const introduction = '我向你介紹法律資源中心主任小蔣，有任何疑問都可以請教主任喔！';
     try {
-      if (typeof window.__avatarShowOfficeM !== 'function') {
-        throw new Error('Live2D 角色引擎尚未就緒');
-      }
-      postToParent('legal-stage-fullscreen');
-      await lawDelay(240);
-      await window.__avatarShowOfficeM();
+      // 小蔣由父頁上的獨立透明全螢幕圖層負責；右下角原虛擬人視窗和操作介面不改尺寸、不移位。
+      await requestLegalDirector('legal-director-show');
 
-      // 女導覽員介紹時，小蔣保持安靜，嘴型不跟隨女導覽員的聲音。
+      // 女導覽員介紹期間，小蔣維持閉嘴。
       await speakAndWait(introduction);
 
-      if (typeof window.__avatarTakeOverOfficeM !== 'function') {
-        throw new Error('小蔣接替程序尚未就緒');
+      if (typeof window.__avatarFadeGuideForDirector !== 'function') {
+        throw new Error('原導覽員退場程序尚未就緒');
       }
-      await window.__avatarTakeOverOfficeM();
+      // 女導覽員退場與小蔣從鏡像位置接替原人物位置同步進行。
+      speakerVoiceOverride = maleNeuralVoiceForCurrentLanguage();
+      await Promise.all([
+        window.__avatarFadeGuideForDirector(),
+        requestLegalDirector('legal-director-handoff')
+      ]);
 
-      // 完成交接後才開啟小蔣自己的嘴型同步，並由男聲自我介紹。
-      if (typeof window.__avatarEnableOfficeMLipSync === 'function') {
-        window.__avatarEnableOfficeMLipSync();
-      }
+      // 接替完成後才把嘴型訊號送到獨立小蔣圖層，並以男聲自我介紹。
+      legalDirectorLipSyncEnabled = true;
       await speakAndWait('我是法律中心主任小蔣，很高興替你解答。');
     } catch (error) {
       console.warn('[Wongming Avatar] office_m character transition failed:', error);
@@ -1422,6 +1455,13 @@
     } else {
       mouthValue = Math.max(0, mouthValue - 0.18);
     }
+    if (legalDirectorLipSyncEnabled) {
+      const now = performance.now();
+      if (now - lastLegalDirectorMouthPost >= 30) {
+        lastLegalDirectorMouthPost = now;
+        postToParent('legal-director-mouth', { value: mouthValue });
+      }
+    }
     return mouthValue;
   }
 
@@ -1675,26 +1715,16 @@
       // 取景：'half'=近距離半身；法律中心第二位角色沿用同一套比例，從左側移到正中央。
       const FIT_MODE = CFG.get('fit') || 'half';
       const guideModel = model;
-      let officeMModel = null;
-      let officeMHasTakenOver = false;
-      let officeMPosition = 'mirror';
-      let officeMLipSyncEnabled = false;
       function getModelLayout(target, xRatio, scaleMultiplier) {
-        const stageW = app.renderer.width, stageH = app.renderer.height;
-        // 全螢幕只擴大透明舞台，不放大人物：沿用原本右下角 340×480 的設計座標。
-        const fullStage = stageW > 340 || stageH > 480;
-        const designW = fullStage ? 340 : stageW;
-        const designH = fullStage ? 480 : stageH;
-        const originX = fullStage ? Math.max(0, stageW - designW - 16) : 0;
-        const originY = fullStage ? Math.max(0, stageH - designH - 16) : 0;
+        const w = app.renderer.width, h = app.renderer.height;
         const nativeH = (target.internalModel && target.internalModel.height) || 1000;
         const multiplier = Number(scaleMultiplier) || 1;
         if (FIT_MODE === 'half') {
-          const scale = (designH / nativeH) * 0.95 * 1.9 * multiplier;
-          return { x: originX + designW * xRatio, y: originY + nativeH * scale + designH * 0.04, scale };
+          const scale = (h / nativeH) * 0.95 * 1.9 * multiplier;
+          return { x: w * xRatio, y: nativeH * scale + h * 0.04, scale };
         }
-        const scale = (designH / nativeH) * 0.95 * multiplier;
-        return { x: originX + designW * xRatio, y: originY + designH, scale };
+        const scale = (h / nativeH) * 0.95 * multiplier;
+        return { x: w * xRatio, y: h, scale };
       }
       function applyModelLayout(target, xRatio, scaleMultiplier) {
         const layout = getModelLayout(target, xRatio, scaleMultiplier);
@@ -1703,22 +1733,8 @@
         target.y = layout.y;
         return layout;
       }
-      function applyModelMirrorLayout(target, scaleMultiplier) {
-        // 以全螢幕垂直中心線鏡射原導覽員的位置；人物大小與底部高度維持一致。
-        const layout = getModelLayout(target, 0.5, scaleMultiplier);
-        target.scale.set(layout.scale);
-        target.x = app.renderer.width - layout.x;
-        target.y = layout.y;
-        return layout;
-      }
       function fit() {
-        if (guideModel && guideModel.visible && !officeMHasTakenOver) {
-          applyModelLayout(guideModel, 0.5, 1);
-        }
-        if (officeMModel) {
-          if (officeMPosition === 'mirror') applyModelMirrorLayout(officeMModel, 1);
-          else applyModelLayout(officeMModel, 0.5, 1);
-        }
+        if (guideModel && guideModel.visible) applyModelLayout(guideModel, 0.5, 1);
       }
 
       function fadeModelTo(target, opacity, duration) {
@@ -1764,76 +1780,11 @@
       postToParent('ready');
       window.__avatarModel = model;
 
-      // 只在法律資源中心需要時才載入小蔣，避免其他版面多下載第二套模型。
-      const OFFICE_M_MODEL_URL = 'https://annynn1990.github.io/WONGMING-AI/%E8%99%9B%E6%93%AC%E4%BA%BAlive2d/office_m/office_m.model3.json';
-      window.__avatarShowOfficeM = async function () {
-        if (officeMModel) return true;
-        if (!app || !app.stage) throw new Error('Live2D 畫面尚未準備完成');
-        const director = await Live2DModel.from(OFFICE_M_MODEL_URL);
-        officeMModel = director;
-        director.anchor.set(0.5, 1.0);
-        app.stage.addChild(director);
-        // 小蔣先出現在女導覽員相對於全螢幕中心線的鏡像位置，維持相同大小與高度。
-        officeMPosition = 'mirror';
-        applyModelMirrorLayout(director, 1);
-        director.alpha = 0;
-
-        // 小蔣使用自己的 LipSync 參數群組，不改動原導覽員的模型設定。
-        try {
-          const groups = (director.internalModel.settings && director.internalModel.settings.groups) || [];
-          const lipGroup = groups.find(group => String(group.Name || '').toLowerCase() === 'lipsync');
-          const directorLipIds = lipGroup && Array.isArray(lipGroup.Ids) && lipGroup.Ids.length
-            ? lipGroup.Ids.slice()
-            : ['ParamMouthOpenY'];
-          const core = director.internalModel.coreModel;
-          const originalUpdate = core.update.bind(core);
-          core.update = function () {
-            // 與原導覽員相同：在 Cubism 更新前寫入嘴型，避免 Idle 動作覆蓋嘴部參數。
-            let amount = officeMLipSyncEnabled ? computeMouth() : 0;
-            if (officeMLipSyncEnabled && isSpeaking) amount = Math.max(amount, 0.16);
-            for (const id of directorLipIds) {
-              try { core.setParameterValueById(id, amount); } catch (e) {}
-            }
-            return originalUpdate();
-          };
-        } catch (error) {
-          console.warn('[Wongming Avatar] office_m lip sync setup failed:', error);
-        }
-
-        try { director.motion('Idle'); } catch (e) {}
-        director.on('hit', () => onTap());
-
-        // 小蔣先在畫面最左側淡入，女導覽員仍留在原位介紹他。
-        await fadeModelTo(director, 1, 520);
-        return true;
-      };
-
-      window.__avatarEnableOfficeMLipSync = function () {
-        officeMLipSyncEnabled = true;
-      };
-
-      window.__avatarTakeOverOfficeM = async function () {
-        if (!officeMModel || officeMHasTakenOver) return !!officeMModel;
-        const director = officeMModel;
-
-        // 第一段：等女導覽員完整淡出；小蔣仍站在畫面最左側。
+      // 小蔣現在使用父頁的獨立透明圖層；這裡只負責讓原導覽員退場。
+      window.__avatarFadeGuideForDirector = async function () {
         await fadeModelTo(guideModel, 0, 760);
         guideModel.visible = false;
         try { app.stage.removeChild(guideModel); } catch (e) {}
-
-        // 第二段：小蔣先淡出，再精準放到女導覽員原本的右下角位置，不改變人物大小。
-        await fadeModelTo(director, 0, 320);
-        officeMPosition = 'guide';
-        applyModelLayout(director, 0.5, 1);
-
-        // 第三段：在原導覽員的位置重新淡入，完成角色接替。
-        await fadeModelTo(director, 1, 760);
-        model = director;
-        officeMHasTakenOver = true;
-        window.__avatarModel = director;
-        speakerVoiceOverride = maleNeuralVoiceForCurrentLanguage();
-        try { director.motion('Idle'); } catch (e) {}
-        fit();
         try { app.renderer.render(app.stage); } catch (e) {}
         return true;
       };
@@ -1854,9 +1805,6 @@
       return { dispose() {
         try { window.removeEventListener('resize', fit); } catch (e) {}
         try { delete window.__avatarLive2DResume; } catch (e) { window.__avatarLive2DResume = null; }
-        try { delete window.__avatarShowOfficeM; } catch (e) { window.__avatarShowOfficeM = null; }
-        try { delete window.__avatarTakeOverOfficeM; } catch (e) { window.__avatarTakeOverOfficeM = null; }
-        try { delete window.__avatarEnableOfficeMLipSync; } catch (e) { window.__avatarEnableOfficeMLipSync = null; }
         try { app && app.destroy(true, { children: true, texture: true, baseTexture: true }); } catch (e) {}
         app = null; model = null; canvas.remove();
       } };
