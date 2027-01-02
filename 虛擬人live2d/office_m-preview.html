@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>office_m｜Live2D 虛擬人測試</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#edf2f7}
+body{min-height:100vh;background:radial-gradient(ellipse at 72% 18%,rgba(88,132,184,.24),transparent 35%),linear-gradient(135deg,#0d1725,#18283c 58%,#0b1420)}
+main{width:min(920px,calc(100% - 40px));margin:0 auto;padding:64px 0}
+.kicker{font-size:12px;letter-spacing:.2em;color:#9bc8d5}
+h1{font-size:clamp(32px,6vw,58px);line-height:1.12;margin:18px 0 14px}
+p{line-height:1.85;color:#c4d0dc;max-width:650px}
+.status{display:inline-flex;align-items:center;gap:9px;margin-top:18px;padding:9px 13px;border:1px solid rgba(255,255,255,.15);border-radius:999px;background:rgba(255,255,255,.05);font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:#72d5a6;box-shadow:0 0 12px #72d5a6}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:48px}
+.card{padding:18px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(255,255,255,.045)}
+.card b{display:block;font-size:14px;margin-bottom:7px}
+.card span{font-size:13px;line-height:1.7;color:#aebdcc}
+.hint{margin-top:26px;font-size:12px;color:#8497aa}
+@media(max-width:640px){main{padding:42px 0}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">WONGMING AI · LIVE2D MODEL TEST</div>
+  <h1>office_m<br>虛擬人測試室</h1>
+  <p>此頁直接載入 office_m 的 Cubism 3 模型，測試人物渲染、待機動作、眨眼、嘴型、表情與語音互動。右下角是原本的虛擬人元件，沒有替換或覆蓋小美的預設設定。</p>
+  <div class="status"><i class="dot"></i> 已指定 office_m.model3.json</div>
+  <section class="grid">
+    <div class="card"><b>人物模型</b><span>office_m.moc3 與 4 張 2048 貼圖</span></div>
+    <div class="card"><b>動作</b><span>9 組一般動作、2 組待機動作</span></div>
+    <div class="card"><b>表情</b><span>16 組表情設定，含眼睛與嘴部參數群組</span></div>
+  </section>
+  <div class="hint">建議使用 Chrome 桌面版。點擊人物可測試觸碰反應；輸入文字或使用麥克風，可進一步測試語音和嘴型同步。</div>
+</main>
+<script
+  src="https://annynn1990.github.io/WONGMING-AI/embed.js?v=officem-test1"
+  data-widget="https://annynn1990.github.io/WONGMING-AI/widget.html"
+  data-model="https://annynn1990.github.io/WONGMING-AI/%E8%99%9B%E6%93%AC%E4%BA%BAlive2d/office_m/office_m.model3.json"
+  data-open="true"
+  data-api="https://wongming-ai.vercel.app/api/tts">
+</script>
+</body>
+</html>
