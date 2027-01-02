@@ -211,34 +211,6 @@
     'position:fixed', 'right:16px', 'bottom:16px',
     'z-index:2147483000', 'width:' + EXPANDED.w + 'px', 'height:' + EXPANDED.h + 'px'
   ].join(';');
-  var legalStageFullscreen = false;
-  function setLegalStageFullscreen(enabled) {
-    legalStageFullscreen = !!enabled;
-    if (legalStageFullscreen) {
-      root.style.left = '0';
-      root.style.top = '0';
-      root.style.right = 'auto';
-      root.style.bottom = 'auto';
-      root.style.width = '100vw';
-      root.style.height = '100vh';
-      root.style.maxWidth = 'none';
-      root.style.maxHeight = 'none';
-      root.style.borderRadius = '0';
-      root.style.overflow = 'hidden';
-    } else {
-      root.style.left = '';
-      root.style.top = '';
-      root.style.right = '16px';
-      root.style.bottom = '16px';
-      root.style.width = '60px';
-      root.style.height = '60px';
-      root.style.maxWidth = '';
-      root.style.maxHeight = '';
-      root.style.borderRadius = '';
-      root.style.overflow = '';
-    }
-  }
-
   // 3) iframe（虛擬人本體）
   var iframe = document.createElement('iframe');
   // iframe 暫不設定 src；setOpen(true) 時才載入虛擬人資源。
@@ -303,6 +275,49 @@
   root.appendChild(bubble);
   (document.body || document.documentElement).appendChild(root);
 
+  // 小蔣使用獨立透明全螢幕圖層；不改動右下角原虛擬人視窗與控制介面。
+  var officeMOverlay = document.createElement('iframe');
+  officeMOverlay.title = '法律中心主任小蔣角色圖層';
+  officeMOverlay.src = base + 'office-m-overlay.html?v=1';
+  officeMOverlay.setAttribute('aria-hidden', 'true');
+  officeMOverlay.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;border:0;background:transparent;pointer-events:none;z-index:2147483001;display:block;';
+  (document.body || document.documentElement).appendChild(officeMOverlay);
+  var officeMOverlayReady = false;
+  var officeMOverlayQueue = [];
+  function sendOfficeMOverlay(type, data) {
+    var message = Object.assign({ ns: 'wm-office-m-overlay', type: type }, data || {});
+    if (!officeMOverlayReady) {
+      officeMOverlayQueue.push(message);
+      return;
+    }
+    try { officeMOverlay.contentWindow.postMessage(message, 'https://annynn1990.github.io'); } catch (e) {}
+  }
+  officeMOverlay.addEventListener('load', function () {
+    officeMOverlayReady = true;
+    officeMOverlayQueue.splice(0).forEach(function (message) {
+      try { officeMOverlay.contentWindow.postMessage(message, 'https://annynn1990.github.io'); } catch (e) {}
+    });
+  });
+  window.addEventListener('message', function (event) {
+    if (event.origin !== 'https://annynn1990.github.io') return;
+    var message = event.data || {};
+    if (message.ns !== 'wm-office-m-overlay') return;
+    if (message.type === 'ready') {
+      officeMOverlayReady = true;
+      officeMOverlayQueue.splice(0).forEach(function (queued) {
+        try { officeMOverlay.contentWindow.postMessage(queued, 'https://annynn1990.github.io'); } catch (e) {}
+      });
+      return;
+    }
+    if (message.type === 'show-done') {
+      if (iframe.contentWindow) iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'legal-director-show-done' }, widgetOrigin);
+    } else if (message.type === 'handoff-done') {
+      if (iframe.contentWindow) iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'legal-director-handoff-done' }, widgetOrigin);
+    } else if (message.type === 'error') {
+      if (iframe.contentWindow) iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'legal-director-show-done', error: message.message || '小蔣模型載入失敗' }, widgetOrigin);
+    }
+  });
+
   // 5) 展開 / 收合。iframe 第一次展開才會開始載入，之後重複展開不重載。
   function ensureIframeLoaded() {
     if (iframeLoaded) return;
@@ -315,13 +330,8 @@
     try { sessionStorage.setItem('wm_ai_open_session', open ? '1' : '0'); } catch (e) {}
     if (open) {
       ensureIframeLoaded();
-      if (legalStageFullscreen) {
-        root.style.width = '100vw';
-        root.style.height = '100vh';
-      } else {
-        root.style.width = EXPANDED.w + 'px';
-        root.style.height = EXPANDED.h + 'px';
-      }
+      root.style.width = EXPANDED.w + 'px';
+      root.style.height = EXPANDED.h + 'px';
       iframe.style.display = 'block';
       bubble.style.display = 'none';
       // iframe 從 display:none 恢復後，通知子頁重新量測 renderer/canvas。
@@ -334,7 +344,6 @@
       if (wasOpen && iframeLoaded && iframe.contentWindow) {
         try { iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'avatar-end-session' }, widgetOrigin); } catch (e) {}
       }
-      setLegalStageFullscreen(false);
       iframe.style.display = 'none';
       bubble.style.display = 'flex';
     }
@@ -835,15 +844,16 @@
 
     if (widgetOrigin !== '*' && e.origin !== widgetOrigin) return;
     if (d.ns !== NS_IN) return;
-    if (d.type === 'legal-stage-fullscreen') {
-      if (widgetOpen) {
-        setLegalStageFullscreen(true);
-        setTimeout(function () {
-          try {
-            if (iframe.contentWindow) iframe.contentWindow.postMessage({ ns: NS_OUT, type: 'avatar-resume' }, widgetOrigin);
-          } catch (err) {}
-        }, 100);
-      }
+    if (d.type === 'legal-director-show') {
+      sendOfficeMOverlay('show');
+      return;
+    }
+    if (d.type === 'legal-director-handoff') {
+      sendOfficeMOverlay('handoff');
+      return;
+    }
+    if (d.type === 'legal-director-mouth') {
+      sendOfficeMOverlay('mouth', { value: d.value });
       return;
     }
     if (d.type === 'close') setOpen(false);
