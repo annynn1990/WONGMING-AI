@@ -282,6 +282,9 @@
 
   // ===== 模組層狀態 =====
   let model = null, app = null;
+  let legalConsultationStarted = false;
+  let legalConsultationAnswered = false;
+  let legalConsultationBusy = false;
   let isSpeaking = false, mouthValue = 0, mouthTarget = 0.7;
   let lipIds = ['ParamMouthOpenY'];
   let ttsMuted = false, ttsRate = 1.0, ttVoice = null;
@@ -352,6 +355,10 @@
       const sceneKey = String(ctx.fid || ctx.area || '').trim();
       if (sceneKey && ctx.shouldGreet && ctx.isOpen !== false) {
         lastGreetedArea = sceneKey;
+        if (String(ctx.fid || '') === '45') {
+          startLegalConsultation();
+          return;
+        }
         if (handleTourArrival(ctx)) return;
         const greeting = String(ctx.greeting || '').trim() ||
           '到了，這裡就是目前的頁面。你可以直接問我這一頁的內容。';
@@ -917,6 +924,102 @@
     const title = String((ctx && ctx.title) || '').replace(/[-|｜].*$/, '').trim();
     if (title) return '這裡是「' + title + '」，我們現在來到帝國的一個重要版面。你可以看看這裡的內容，也可以直接問我。';
     return '這裡是帝國的一個重要版面，你可以先看看這裡的內容，也可以直接問我。';
+  }
+
+
+  // ===== 法律資源中心：法律諮詢入口與主任小蔣登場 =====
+  function lawDelay(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  async function waitForGuideModel(timeoutMs) {
+    const started = Date.now();
+    while (!window.__avatarModel && Date.now() - started < timeoutMs) {
+      await lawDelay(120);
+    }
+    return !!window.__avatarModel;
+  }
+
+  async function speakAndWait(text) {
+    await speak(text);
+    // Neural TTS returns after starting playback; browser TTS schedules its start shortly afterwards.
+    await lawDelay(180);
+    const deadline = Date.now() + 22000;
+    while (isSpeaking && Date.now() < deadline) await lawDelay(100);
+  }
+
+  function clearLawConsultationChoices() {
+    const box = document.getElementById('suggestions');
+    if (!box) return;
+    box.innerHTML = '';
+    box.style.display = 'none';
+  }
+
+  function showLawConsultationChoices() {
+    const box = document.getElementById('suggestions');
+    if (!box) return;
+    box.innerHTML = '';
+    const label = document.createElement('div');
+    label.className = 'sg-label';
+    label.textContent = '需要法律諮詢服務嗎？';
+    box.appendChild(label);
+
+    [
+      { label: '是', answer: true },
+      { label: '否', answer: false }
+    ].forEach(item => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sugg';
+      button.textContent = item.label;
+      button.addEventListener('click', () => chooseLawConsultation(item.answer), { once: true });
+      box.appendChild(button);
+    });
+    box.style.display = 'flex';
+  }
+
+  function startLegalConsultation() {
+    if (legalConsultationStarted) return;
+    legalConsultationStarted = true;
+    (async function () {
+      await waitForGuideModel(15000);
+      const prompt = '現在我們在法律資源中心，你是否需要法律諮詢服務？';
+      await speakAndWait(prompt);
+      if (!legalConsultationAnswered) showLawConsultationChoices();
+    })().catch(error => {
+      console.warn('[Wongming Avatar] legal consultation intro failed:', error);
+      showLawConsultationChoices();
+    });
+  }
+
+  async function chooseLawConsultation(needsHelp) {
+    if (legalConsultationAnswered || legalConsultationBusy) return;
+    legalConsultationAnswered = true;
+    legalConsultationBusy = true;
+    clearLawConsultationChoices();
+
+    if (!needsHelp) {
+      await speakAndWait('好的，那您可以自由參觀法律資源中心。');
+      legalConsultationBusy = false;
+      return;
+    }
+
+    const introduction = '我向你介紹法律資源中心主任小蔣，有任何疑問都可以請教主任喔！';
+    try {
+      if (typeof window.__avatarShowOfficeM !== 'function') {
+        throw new Error('Live2D 角色引擎尚未就緒');
+      }
+      await window.__avatarShowOfficeM();
+      await speakAndWait(introduction);
+      if (typeof window.__avatarTakeOverOfficeM === 'function') {
+        await window.__avatarTakeOverOfficeM();
+      }
+    } catch (error) {
+      console.warn('[Wongming Avatar] office_m character transition failed:', error);
+      await speak('小蔣目前無法出場，請稍後重新整理頁面再試。');
+    } finally {
+      legalConsultationBusy = false;
+    }
   }
 
   function handleTourArrival(ctx) {
@@ -1527,20 +1630,33 @@
         for (const g of Object.keys(ms)) (ms[g] || []).forEach(d => { delete d.Sound; delete d.sound; });
       } catch (e) {}
 
-      // 取景：'half'=近距離半身（頭+上半身，腿裁掉，聊天頭像感）；'full'=全身。可用 ?fit=full / data-fit 切回
+      // 取景：'half'=近距離半身；法律中心第二位角色沿用同一套比例，從左側移到正中央。
       const FIT_MODE = CFG.get('fit') || 'half';
-      function fit() {
+      const guideModel = model;
+      let officeMModel = null;
+      let officeMHasTakenOver = false;
+      function getModelLayout(target, xRatio, scaleMultiplier) {
         const w = app.renderer.width, h = app.renderer.height;
-        const nativeH = (model.internalModel && model.internalModel.height) || 1000;
+        const nativeH = (target.internalModel && target.internalModel.height) || 1000;
+        const multiplier = Number(scaleMultiplier) || 1;
         if (FIT_MODE === 'half') {
-          const ZOOM = 1.9;                                 // 放大倍率：越大越近（半身越緊）
-          const s = (h / nativeH) * 0.95 * ZOOM;
-          model.scale.set(s);
-          model.x = w / 2;
-          model.y = nativeH * s + h * 0.04;                 // 腳推到畫面外、頭留 4% 上緣
-        } else {
-          model.scale.set((h / nativeH) * 0.95);
-          model.x = w / 2; model.y = h;
+          const s = (h / nativeH) * 0.95 * 1.9 * multiplier;
+          return { x: w * xRatio, y: nativeH * s + h * 0.04, scale: s };
+        }
+        const s = (h / nativeH) * 0.95 * multiplier;
+        return { x: w * xRatio, y: h, scale: s };
+      }
+      function applyModelLayout(target, xRatio, scaleMultiplier) {
+        const layout = getModelLayout(target, xRatio, scaleMultiplier);
+        target.scale.set(layout.scale);
+        target.x = layout.x;
+        target.y = layout.y;
+        return layout;
+      }
+      function fit() {
+        if (model) applyModelLayout(model, 0.5, 1);
+        if (officeMModel && officeMModel !== model && !officeMHasTakenOver) {
+          applyModelLayout(officeMModel, 0.18, 0.9);
         }
       }
       fit(); window.addEventListener('resize', fit);
@@ -1567,6 +1683,94 @@
 
       postToParent('ready');
       window.__avatarModel = model;
+
+      // 只在法律資源中心需要時才載入小蔣，避免其他版面多下載第二套模型。
+      const OFFICE_M_MODEL_URL = 'https://annynn1990.github.io/WONGMING-AI/%E8%99%9B%E6%93%AC%E4%BA%BAlive2d/office_m/office_m.model3.json';
+      window.__avatarShowOfficeM = async function () {
+        if (officeMModel) return true;
+        if (!app || !app.stage) throw new Error('Live2D 畫面尚未準備完成');
+        const director = await Live2DModel.from(OFFICE_M_MODEL_URL);
+        officeMModel = director;
+        director.anchor.set(0.5, 1.0);
+        app.stage.addChild(director);
+        applyModelLayout(director, 0.18, 0.9);
+        director.alpha = 0;
+
+        // 小蔣使用自己的 LipSync 參數群組，不改動原導覽員的模型設定。
+        try {
+          const groups = (director.internalModel.settings && director.internalModel.settings.groups) || [];
+          const lipGroup = groups.find(group => String(group.Name || '').toLowerCase() === 'lipsync');
+          const directorLipIds = lipGroup && Array.isArray(lipGroup.Ids) && lipGroup.Ids.length
+            ? lipGroup.Ids.slice()
+            : ['ParamMouthOpenY'];
+          const core = director.internalModel.coreModel;
+          const originalUpdate = core.update.bind(core);
+          core.update = function () {
+            const amount = computeMouth();
+            for (const id of directorLipIds) {
+              try { core.setParameterValueById(id, amount); } catch (e) {}
+            }
+            return originalUpdate();
+          };
+        } catch (error) {
+          console.warn('[Wongming Avatar] office_m lip sync setup failed:', error);
+        }
+
+        try { director.motion('Idle'); } catch (e) {}
+        director.on('hit', () => onTap());
+
+        // 從左側淡入，先讓訪客看見主任小蔣，再由原導覽員介紹。
+        await new Promise(resolve => {
+          const began = performance.now();
+          const duration = 420;
+          const fade = now => {
+            const progress = Math.min(1, (now - began) / duration);
+            director.alpha = progress;
+            if (progress < 1) requestAnimationFrame(fade);
+            else resolve();
+          };
+          requestAnimationFrame(fade);
+        });
+        return true;
+      };
+
+      window.__avatarTakeOverOfficeM = async function () {
+        if (!officeMModel || officeMHasTakenOver) return !!officeMModel;
+        const director = officeMModel;
+        const from = getModelLayout(director, 0.18, 0.9);
+        const to = getModelLayout(director, 0.5, 1);
+        const began = performance.now();
+        const duration = 1850;
+
+        await new Promise(resolve => {
+          const move = now => {
+            const raw = Math.min(1, (now - began) / duration);
+            const eased = raw * raw * (3 - 2 * raw);
+            director.x = from.x + (to.x - from.x) * eased;
+            director.y = from.y + (to.y - from.y) * eased;
+            director.scale.set(from.scale + (to.scale - from.scale) * eased);
+            director.alpha = 1;
+            guideModel.alpha = 1 - eased;
+            if (raw < 1) {
+              requestAnimationFrame(move);
+            } else {
+              guideModel.alpha = 0;
+              try { app.stage.removeChild(guideModel); } catch (e) {}
+              guideModel.visible = false;
+              model = director;
+              officeMHasTakenOver = true;
+              window.__avatarModel = director;
+              try { director.motion('Idle'); } catch (e) {}
+              fit();
+              try { app.renderer.render(app.stage); } catch (e) {}
+              resolve();
+            }
+          };
+          requestAnimationFrame(move);
+        });
+        return true;
+      };
+
       window.__avatarLive2DResume = function () {
         try {
           const stage = document.getElementById('stage');
@@ -1583,6 +1787,8 @@
       return { dispose() {
         try { window.removeEventListener('resize', fit); } catch (e) {}
         try { delete window.__avatarLive2DResume; } catch (e) { window.__avatarLive2DResume = null; }
+        try { delete window.__avatarShowOfficeM; } catch (e) { window.__avatarShowOfficeM = null; }
+        try { delete window.__avatarTakeOverOfficeM; } catch (e) { window.__avatarTakeOverOfficeM = null; }
         try { app && app.destroy(true, { children: true, texture: true, baseTexture: true }); } catch (e) {}
         app = null; model = null; canvas.remove();
       } };
