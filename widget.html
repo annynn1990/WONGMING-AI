@@ -1677,18 +1677,24 @@
       const guideModel = model;
       let officeMModel = null;
       let officeMHasTakenOver = false;
-      let officeMPosition = 'left';
+      let officeMPosition = 'mirror';
       let officeMLipSyncEnabled = false;
       function getModelLayout(target, xRatio, scaleMultiplier) {
-        const w = app.renderer.width, h = app.renderer.height;
+        const stageW = app.renderer.width, stageH = app.renderer.height;
+        // 全螢幕只擴大透明舞台，不放大人物：沿用原本右下角 340×480 的設計座標。
+        const fullStage = stageW > 340 || stageH > 480;
+        const designW = fullStage ? 340 : stageW;
+        const designH = fullStage ? 480 : stageH;
+        const originX = fullStage ? Math.max(0, stageW - designW - 16) : 0;
+        const originY = fullStage ? Math.max(0, stageH - designH - 16) : 0;
         const nativeH = (target.internalModel && target.internalModel.height) || 1000;
         const multiplier = Number(scaleMultiplier) || 1;
         if (FIT_MODE === 'half') {
-          const s = (h / nativeH) * 0.95 * 1.9 * multiplier;
-          return { x: w * xRatio, y: nativeH * s + h * 0.04, scale: s };
+          const scale = (designH / nativeH) * 0.95 * 1.9 * multiplier;
+          return { x: originX + designW * xRatio, y: originY + nativeH * scale + designH * 0.04, scale };
         }
-        const s = (h / nativeH) * 0.95 * multiplier;
-        return { x: w * xRatio, y: h, scale: s };
+        const scale = (designH / nativeH) * 0.95 * multiplier;
+        return { x: originX + designW * xRatio, y: originY + designH, scale };
       }
       function applyModelLayout(target, xRatio, scaleMultiplier) {
         const layout = getModelLayout(target, xRatio, scaleMultiplier);
@@ -1697,10 +1703,11 @@
         target.y = layout.y;
         return layout;
       }
-      function applyModelLeftLayout(target, scaleMultiplier) {
-        const layout = getModelLayout(target, 0, scaleMultiplier);
+      function applyModelMirrorLayout(target, scaleMultiplier) {
+        // 以全螢幕垂直中心線鏡射原導覽員的位置；人物大小與底部高度維持一致。
+        const layout = getModelLayout(target, 0.5, scaleMultiplier);
         target.scale.set(layout.scale);
-        target.x = Math.abs(target.width) / 2 + Math.max(16, app.renderer.width * 0.012);
+        target.x = app.renderer.width - layout.x;
         target.y = layout.y;
         return layout;
       }
@@ -1709,7 +1716,7 @@
           applyModelLayout(guideModel, 0.5, 1);
         }
         if (officeMModel) {
-          if (officeMPosition === 'left') applyModelLeftLayout(officeMModel, 0.76);
+          if (officeMPosition === 'mirror') applyModelMirrorLayout(officeMModel, 1);
           else applyModelLayout(officeMModel, 0.5, 1);
         }
       }
@@ -1766,9 +1773,9 @@
         officeMModel = director;
         director.anchor.set(0.5, 1.0);
         app.stage.addChild(director);
-        // 小蔣第一次出場固定站在畫面最左側，與女導覽員並列。
-        officeMPosition = 'left';
-        applyModelLayout(director, 0.11, 0.76);
+        // 小蔣先出現在女導覽員相對於全螢幕中心線的鏡像位置，維持相同大小與高度。
+        officeMPosition = 'mirror';
+        applyModelMirrorLayout(director, 1);
         director.alpha = 0;
 
         // 小蔣使用自己的 LipSync 參數群組，不改動原導覽員的模型設定。
@@ -1781,12 +1788,13 @@
           const core = director.internalModel.coreModel;
           const originalUpdate = core.update.bind(core);
           core.update = function () {
-            const result = originalUpdate();
-            const amount = officeMLipSyncEnabled ? computeMouth() : 0;
+            // 與原導覽員相同：在 Cubism 更新前寫入嘴型，避免 Idle 動作覆蓋嘴部參數。
+            let amount = officeMLipSyncEnabled ? computeMouth() : 0;
+            if (officeMLipSyncEnabled && isSpeaking) amount = Math.max(amount, 0.16);
             for (const id of directorLipIds) {
               try { core.setParameterValueById(id, amount); } catch (e) {}
             }
-            return result;
+            return originalUpdate();
           };
         } catch (error) {
           console.warn('[Wongming Avatar] office_m lip sync setup failed:', error);
@@ -1813,9 +1821,9 @@
         guideModel.visible = false;
         try { app.stage.removeChild(guideModel); } catch (e) {}
 
-        // 第二段：小蔣先在左側淡出，再移到女導覽員原本的位置。
+        // 第二段：小蔣先淡出，再精準放到女導覽員原本的右下角位置，不改變人物大小。
         await fadeModelTo(director, 0, 320);
-        officeMPosition = 'center';
+        officeMPosition = 'guide';
         applyModelLayout(director, 0.5, 1);
 
         // 第三段：在原導覽員的位置重新淡入，完成角色接替。
